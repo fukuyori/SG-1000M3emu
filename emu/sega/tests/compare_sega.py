@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run short programs made at random in emu/sega/sega.fs and in sega_model.py; compare after every picture: all dots,
-every value that IN read, the registers, the T-state, the address, latch, read-ahead byte, status and time of F of
+every value that IN read, every sound sample, the registers, the T-state, the state of the PSG, the address, latch, read-ahead byte, status and time of F of
 the VDP and the state of the 8255; and at the end the RAM, the VRAM and the VDP registers.
 From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]
 The programs set the VDP registers (all modes, sprites of all sizes, the interrupt on and off), set the address
 for writing and reading, fill the VRAM, write sprite tables, read the data and the status, wait for F, write half a pair,
-read the pads and on the SC-3000 the keyboard and the 8255 (its directions and latches too), write the PSG, wait in loops and in HALT, and use
+read the pads and on the SC-3000 the keyboard and the 8255 (its directions and latches too), write the PSG (tones,
+volumes, the noise in all its modes, data bytes), wait in loops and in HALT, and use
 the stack and the RAM, with interrupts in IM 1 and the pause button (NMI).
 A third of the programs run on each machine. Those of the Mark III use mode 4 (and now and then the old modes), the
 colour RAM, registers 0-10 (scroll, the locks, the left column, the line counter), sprite tables of 64, the line
@@ -21,6 +22,19 @@ IRQ_NO_READ = bytes((0xF5, 0x3A, 0x00, 0xC0, 0x3C, 0x32, 0x00, 0xC0, 0x00, 0x00,
 NMI = bytes((0xF5, 0x3A, 0x01, 0xC0, 0x3C, 0x32, 0x01, 0xC0, 0xF1, 0xED, 0x45))
 TABLE = 0x8000     # 4 KiB of data for the VRAM: sprite tables and bytes at random
 TABLE4 = 0x8400    # 256 bytes: a sprite table of the Mark III
+
+
+def psg(rnd, e):
+    """1-4 writes to the PSG: a tone (0, 1, small or any), a volume, the noise (all modes), data bytes after them."""
+    port = rnd.choice((0x7F, 0x7F, 0x7E, 0x40, rnd.randrange(0x40, 0x80)))
+    for _ in range(rnd.randrange(1, 5)):
+        ch = rnd.randrange(4); kind = rnd.random()
+        if kind < .4 and ch < 3:
+            t = rnd.choice((0, 1, 2, rnd.randrange(3, 16), rnd.randrange(1024)))
+            e((0x3E, 0x80 | ch << 5 | t & 15, 0xD3, port)); e((0x3E, t >> 4, 0xD3, port))
+        elif kind < .75: e((0x3E, 0x90 | ch << 5 | rnd.choice((0, 0, 2, 7, 15, rnd.randrange(16))), 0xD3, port))
+        elif kind < .9: e((0x3E, 0xE0 | rnd.randrange(8), 0xD3, port))
+        else: e((0x3E, rnd.randrange(256) & rnd.choice((0x7F, 0xFF)), 0xD3, port))
 
 
 def image(rnd):
@@ -57,6 +71,7 @@ def image(rnd):
     mode()
     for r in range(2, 8): reg(r, b() if rnd.random() < .3 else rnd.choice((0x0E, 0xFF, 0x36, 0x07, 0x76, 0x03, 0xF1, 0x1F, 0x0F)) if r != 5 else rnd.choice((0x7E, 0x36, 0x76, b())))
     fill(rnd.randrange(0, 0x4000), rnd.randrange(1, 9))
+    for _ in range(3): psg(rnd, e)
     if rnd.random() < .7: e((0xFB,))
     loop = start + len(code)
     for _ in range(rnd.randrange(8, 50)):
@@ -74,7 +89,7 @@ def image(rnd):
         elif r < .56: e((0xF3, 0xDB, 0xBF, 0xE6, 0x80, 0x28, 0xFA) + ((0xFB,) if rnd.random() < .5 else ()))   # wait for F
         elif r < .60: e((0xDB, rnd.choice((0xDC, 0xDD, 0xDE, 0xDF, 0xC0, 0xC1, 0xFF, b()))))
         elif r < .66: e((0x3E, rnd.choice((b() & 7, b(), 0x92, 0x92, 0x80 | b(), rnd.randrange(16))), 0xD3, rnd.choice((0xDE, 0xDF, 0xDF, 0xDE, 0xDC, 0xDD, 0xC2, b()))))
-        elif r < .70: e((0x3E, b(), 0xD3, rnd.choice((0x7F, 0x40, b()))))
+        elif r < .70: psg(rnd, e)
         elif r < .74: e((0x01, b(), b(), rnd.choice((0xED, 0xED)), rnd.choice((0x78, 0x79))))
         elif r < .80: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
         elif r < .84:      # HALT with the interrupt of the VDP on, so that it ends
@@ -130,6 +145,7 @@ def image4(rnd):
     mode()
     for r in range(2, 11): reg(r, value(r))
     colours(); fill(rnd.randrange(0, 0x4000), rnd.randrange(2, 9)); sprites()
+    for _ in range(3): psg(rnd, e)
     if rnd.random() < .7: e((0xFB,))
     loop = start + len(code)
     for _ in range(rnd.randrange(8, 50)):
@@ -148,7 +164,7 @@ def image4(rnd):
         elif r < .60:      # port $3F, then often what it changes
             e((0x3E, rnd.choice((b(), 0xF5, 0x55, 0xFF, 0x0F, 0xAF, 0x00, 0xF0, 0x50, 0xA5)), 0xD3, rnd.choice((0x3F, 0x3F, 0x3F, 0x3E, 0x01, 0xDC, b()))))
             if rnd.random() < .7: e((0xDB, rnd.choice((0x7F, 0x7F, 0xDC, 0xDD))))
-        elif r < .63: e((0x3E, b(), 0xD3, rnd.choice((0x7F, 0x7E, b()))))
+        elif r < .63: psg(rnd, e)
         elif r < .67: e((0x01, b(), b(), 0xED, rnd.choice((0x78, 0x79))))
         elif r < .73: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
         elif r < .79:      # HALT with an interrupt on, so that it ends
@@ -203,10 +219,12 @@ def run(job):
                     k2 = next((i for i in range(min(len(got_reads or []), len(m.reads))) if got_reads[i] != m.reads[i]), 0)
                     wrong = f'picture {f}: IN read {k2} of {len(m.reads)}: {(got_reads or [line])[k2:k2 + 6]} not {m.reads[k2:k2 + 6]}'
                 elif got != m.state(): wrong = f'picture {f}: state {got} not {m.state()}'
-                elif data[at:at + 49152] != picture:
-                    k2 = next(i for i in range(49152) if data[at + i] != picture[i]); wrong = f'picture {f}: dot {k2 % 256},{k2 // 256} is {data[at + k2]} not {picture[k2]}'
+                elif data[at:at + len(picture)] != picture:
+                    k2 = next(i for i in range(len(picture)) if at + i >= len(data) or data[at + i] != picture[i])
+                    if k2 < 49152: wrong = f'picture {f}: dot {k2 % 256},{k2 // 256} is {data[at + k2]} not {picture[k2]}'
+                    else: wrong = f'picture {f}: sample {(k2 - 49152) // 2} of {m.made} differs'
                 if wrong: break
-                at += 49152
+                at += len(picture)
             if not wrong:
                 ram = data[at:at + 8192]; size = len(m.ram)
                 if ram[:size] != bytes(m.ram): wrong = 'RAM at the end'

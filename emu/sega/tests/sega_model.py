@@ -11,6 +11,10 @@ the public data of SingleStepTests/z80. Everything else is worked out dot by dot
   before anything later happens: lines 0-191 are drawn (line 0 first takes R9), lines 0-192 count the line
   counter down (from 0 it becomes R10 and the line interrupt is pending), lines 193-261 load it with R10, line
   193 sets the frame flag. INT is low while (frame flag and R1 bit 5) or (pending and R0 bit 4).
+- The PSG steps at T-states 16, 32, ... counted from power on; a write at T-state t comes after the steps at t or
+  before. Each step belongs to sample T * 48000 // 3579545; a sample is the sum of its steps // (8 * their number),
+  made when the first step of the next sample comes. A tone gives + or - its level (+ for a tone of 0 or 1), the
+  noise 2 x its level or 0.
 """
 
 FRAME, LINE, F_T = 262 * 228, 228, 192 * 228
@@ -23,6 +27,8 @@ def parity(v): return bin(v).count('1') % 2 == 0
 def sz53(v): return (v & 0xA8) | (0x40 if v == 0 else 0)
 
 
+CPU = 3579545
+LEVELS = (32767, 26028, 20675, 16422, 13045, 10362, 8231, 6568, 5193, 4125, 3277, 2603, 2067, 1642, 1304, 0)
 LEGACY = (0x00, 0x00, 0x08, 0x0C, 0x10, 0x30, 0x01, 0x3C, 0x02, 0x03, 0x05, 0x0F, 0x04, 0x33, 0x15, 0x3F)
 
 
@@ -43,6 +49,7 @@ class Machine:
         self.buffer = 0; self.status = 0; self.f_at = F_T; self.drawn = 0
         self.picture = bytearray(256 * 192)
         self.cram = bytearray(32); self.code = 0; self.lc = 0; self.pending = False; self.vs = 0; self.flag = False; self.flag_at = 0
+        self.base = 0; self.made = 0; self.psg_power()
         self.event = 0; self.io = 0xFF; self.memctl = 0; self.h_latch = 0; self.reset = 0
         self.reads = []
         self.trace = None; self.port_value = None   # test_model.py
@@ -125,6 +132,7 @@ class Machine:
 
     def port_write(self, p, v, at):
         if self.sms: self.sms_write(p, v, at); return
+        if 0x40 <= p < 0x80: self.psg_write(v, at); return
         if p < 0x80: return                      # the PSG at $40-$7F: not in this model
         if p < 0xC0:
             if p & 1: self.vdp_control(v, at)
@@ -141,6 +149,40 @@ class Machine:
             else:
                 bit = 1 << (v >> 1 & 7)
                 self.port_c = self.port_c | bit if v & 1 else self.port_c & ~bit
+
+    # ---- the PSG
+    def psg_power(self):
+        self.tone = [0] * 3; self.vol = [15] * 4; self.cnt = [0] * 4; self.bit = [0] * 4; self.noise = 0; self.chosen = 0
+        self.width, self.taps = (16, 9) if self.sms else (15, 3); self.lfsr = 1 << (self.width - 1)
+        self.next_tick = 16; self.sample_now = 0; self.acc = 0; self.nacc = 0; self.done = 0; self.samples = []
+
+    def psg_tick(self):
+        n = self.next_tick * 48000 // CPU
+        if n != self.sample_now:
+            self.samples.append(self.acc // (self.nacc * 8)); self.done += 1; self.acc = self.nacc = 0; self.sample_now = n
+        for i in range(4):
+            reload = self.tone[i] if i < 3 else self.tone[2] if self.noise & 3 == 3 else 16 << (self.noise & 3)
+            c = self.cnt[i] - 1 if self.cnt[i] else 0
+            if c == 0:
+                c = reload; self.bit[i] ^= 1
+                if i == 3 and self.bit[3]:
+                    fb = bin(self.lfsr & self.taps).count('1') & 1 if self.noise & 4 else self.lfsr & 1
+                    self.lfsr = self.lfsr >> 1 | fb << (self.width - 1)
+            self.cnt[i] = c
+        v = sum(LEVELS[self.vol[i]] * (1 if self.tone[i] < 2 or self.bit[i] else -1) for i in range(3))
+        self.acc += v + (2 * LEVELS[self.vol[3]] if self.lfsr & 1 else 0); self.nacc += 1; self.next_tick += 16
+
+    def psg_to(self, at):
+        while self.next_tick <= self.base + at: self.psg_tick()
+
+    def psg_write(self, v, at):
+        self.psg_to(at)
+        if v & 0x80: self.chosen = v >> 4 & 7
+        ch, volume = self.chosen >> 1, self.chosen & 1
+        if volume: self.vol[ch] = v & 15
+        elif ch == 3: self.noise = v & 7; self.lfsr = 1 << (self.width - 1)
+        elif v & 0x80: self.tone[ch] = self.tone[ch] & 0x3F0 | v & 15
+        else: self.tone[ch] = (v & 63) << 4 | self.tone[ch] & 15
 
     # ---- the ports of the Mark III
     def th(self):
@@ -174,7 +216,7 @@ class Machine:
                     dot = (at - 32) % LINE * 3 // 2; h = dot // 2
                     self.h_latch = h if h <= 0x93 else h - 0x94 + 0xE9
             else: self.memctl = v
-        elif p < 0x80: pass
+        elif p < 0x80: self.psg_write(v, at)
         elif p < 0xC0:
             if p & 1: self.vdp_control(v, at)
             else: self.vdp_write(v, at)
@@ -479,12 +521,16 @@ class Machine:
                 continue
             if self.pc == self.loop_pc: self.loops += 1
             self.step()
-        self.draw_to(FRAME); self.drawn = 0; self.event = 0
+        self.draw_to(FRAME); self.drawn = 0; self.event = 0; self.psg_to(FRAME); self.base += FRAME
         self.t -= FRAME; self.f_at -= FRAME; self.frames += 1; self.flag_at -= FRAME
-        return bytes(self.picture)
+        sound = b''.join((s & 0xFFFF).to_bytes(2, 'little') for s in self.samples); self.made = len(self.samples); self.samples = []
+        return bytes(self.picture) + sound
 
     def state(self):
         mode = 0x80 | (16 if self.ppi_in['a'] else 0) | (2 if self.ppi_in['b'] else 0) | (8 if self.ppi_in['ch'] else 0) | (1 if self.ppi_in['cl'] else 0)
-        return [self.pc, self.sp, self.a, self.f, self.get16('bc'), self.get16('de'), self.get16('hl'), self.ix, self.i, self.r, self.iff1, self.im, self.wz, self.t,
+        return ([self.pc, self.sp, self.a, self.f, self.get16('bc'), self.get16('de'), self.get16('hl'), self.ix, self.i, self.r, self.iff1, self.im, self.wz, self.t,
                 self.addr, -1 if self.latch else 0, self.buffer, self.status, (self.flag_at if self.flag else 193 * LINE + 32) if self.sms else self.f_at, self.port_c, self.latch_a, self.latch_b, mode, self.low,
                 self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl]
+                + self.tone + [x for i in range(4) for x in (self.vol[i], self.cnt[i], self.bit[i])]
+                + [self.noise, self.lfsr, self.chosen, self.next_tick - self.base, -((self.done + 1) * CPU // -48000) - self.base,
+                   self.acc, self.nacc, self.done % 48000, self.made])
