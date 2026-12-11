@@ -4,7 +4,7 @@
 - 進め方は ForthSigma と同じ：報告は日本語、段階ごとに codex の読取り専用レビュー、検証した段階は main に commit・push、tque は確かめたらすぐ `tque done`。
 - 実行体：ForthSigma の `sigma`（Linux では `/home/fuk/source/zig/ForthSigma/.work/1794/sigma/bin/sigma`、ReleaseFast・`-Dcpu=native`）。このリポジトリの一番上から動かす。
 - Z80 は ForthSigma の `90aa028` から写した。直す時は ForthSigma 側と見比べる。
-- ゲームの置き場所はまだ聞いていない。ゲームは Git に入れない。
+- ゲームの置き場所はこのリポジトリの `roms/`（利用者、2026-12-12）。`roms/MARK3`（.zip 50本）と `roms/SG-1000`（.zip 25本）。SC-3000 のものはない。`roms/` は `.gitignore` に入れた。ゲームはほかへ写さず、Git に入れない。
 
 ## 今
 
