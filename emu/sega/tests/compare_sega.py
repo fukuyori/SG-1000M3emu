@@ -37,7 +37,8 @@ def psg(rnd, e):
         else: e((0x3E, rnd.randrange(256) & rnd.choice((0x7F, 0xFF)), 0xD3, port))
 
 
-def image(rnd):
+def image(rnd, size=49152):
+    """A program for the SG-1000 or the SC-3000; with 32 KiB or less, the RAM at $8000 is used too."""
     cart = bytearray(rnd.randbytes(49152)); start = 0x0100
     cart[0:3] = bytes((0xC3, start & 255, start >> 8))
     cart[0x38:0x38 + len(IRQ)] = IRQ if rnd.random() < .9 else IRQ_NO_READ
@@ -68,6 +69,8 @@ def image(rnd):
         address(at); e((0x21,) + w(rnd.randrange(0, 0xB000)) + (0x0E, count, 0x06, 0x00, 0x86, 0xD3, 0xBE, 0x23, 0x10, 0xFA, 0x0D, 0x20, 0xF5))
 
     e((0x31,) + w(rnd.choice((0xC3F0, 0xC380, 0xFFF0))) + (0xED, 0x56))
+    if size < 49152:      # the sprite tables and more, from the end of the cartridge to the RAM at $8000
+        e((0x21,) + w(size - 0x400) + (0x11, 0x00, 0x80, 0x01, 0x00, 0x04, 0xED, 0xB0))
     mode()
     for r in range(2, 8): reg(r, b() if rnd.random() < .3 else rnd.choice((0x0E, 0xFF, 0x36, 0x07, 0x76, 0x03, 0xF1, 0x1F, 0x0F)) if r != 5 else rnd.choice((0x7E, 0x36, 0x76, b())))
     fill(rnd.randrange(0, 0x4000), rnd.randrange(1, 9))
@@ -95,22 +98,28 @@ def image(rnd):
         elif r < .84:      # HALT with the interrupt of the VDP on, so that it ends
             if rnd.random() < .6: e((0xDB, 0xBF)); reg(1, regs[1] | 0x20); e((0xFB, 0x76))   # the read ends a half pair
             else: e((0xF3, 0x00, 0xFB))
-        elif r < .88: e((0x3E, b(), 0x32) + w(rnd.randrange(0xC002, 0x10000)) + (0x3A,) + w(rnd.randrange(0xC000, 0x10000)))
+        elif r < .88: e((0x3E, b(), 0x32) + w(rnd.randrange(rnd.choice((0x8000, 0xC002)), 0x10000)) + (0x3A,) + w(rnd.randrange(rnd.choice((0x8000, 0xC000)), 0x10000)))
         elif r < .92:
             e((rnd.choice((0xC5, 0xD5, 0xE5, 0xF5)),)); e((rnd.choice((0xC1, 0xD1, 0xE1, 0xF1)),))
         elif r < .96: e((0xC6 | rnd.randrange(8) << 3, b()))
         else: k = rnd.randrange(4); e((rnd.choice((0x20, 0x28, 0x30, 0x38)), k) + tuple(rnd.choice((0, 0x3C)) for _ in range(k)))
     e((0xC3,) + w(loop))
     assert start + len(code) < TABLE
+    if size < 49152:
+        if start + len(code) > size - 0x400: return image(rnd, size)      # too long for this cartridge: another
+        cart[size - 0x400:size] = cart[TABLE:TABLE + 0x400]
     cart[start:start + len(code)] = code
-    return bytes(cart), loop
+    return bytes(cart[:size]), loop
 
 
 def image4(rnd):
-    """A program for the Mark III."""
-    cart = bytearray(image(rnd)[0][:0x100]) + bytearray(rnd.randbytes(49152 - 0x100)); start = 0x0100
+    """A program for the Mark III, on a cartridge of 48 KiB or of 32-512 KiB with the Sega mapper: the program is at
+    the same place in every bank, so that it goes on whatever slot 0 or 1 shows."""
+    size = rnd.choice((49152, 49152, 32768, 131072, 262144, 524288))
+    cart = bytearray(image(rnd)[0][:0x100]) + bytearray(rnd.randbytes(size - 0x100)); start = 0x0100
     for k in range(64):
-        cart[TABLE4 + k] = rnd.choice((rnd.randrange(0, 200), rnd.randrange(256), 208 if rnd.random() < .02 else rnd.randrange(236, 256), rnd.randrange(60, 80)))
+        y = rnd.choice((rnd.randrange(0, 200), rnd.randrange(256), 208 if rnd.random() < .02 else rnd.randrange(236, 256), rnd.randrange(60, 80)))
+        if TABLE4 + k < size: cart[TABLE4 + k] = y
     code = bytearray(); e = code.extend; b = lambda: rnd.randrange(256); w = lambda n: (n & 255, n >> 8)
     regs = [0] * 16
 
@@ -145,6 +154,7 @@ def image4(rnd):
     mode()
     for r in range(2, 11): reg(r, value(r))
     colours(); fill(rnd.randrange(0, 0x4000), rnd.randrange(2, 9)); sprites()
+    if rnd.random() < .3: e((0x3E, rnd.choice((8, 12, 9, 15)), 0x32, 0xFC, 0xFF))   # the cartridge RAM from the start
     for _ in range(3): psg(rnd, e)
     if rnd.random() < .7: e((0xFB,))
     loop = start + len(code)
@@ -166,8 +176,14 @@ def image4(rnd):
             if rnd.random() < .7: e((0xDB, rnd.choice((0x7F, 0x7F, 0xDC, 0xDD))))
         elif r < .63: psg(rnd, e)
         elif r < .67: e((0x01, b(), b(), 0xED, rnd.choice((0x78, 0x79))))
-        elif r < .73: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
-        elif r < .79:      # HALT with an interrupt on, so that it ends
+        elif r < .71: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
+        elif r < .76:      # the mapper: a register, then often a read of what it changed
+            k = rnd.choice((0xFFFC, 0xFFFD, 0xFFFE, 0xFFFF, 0xFFFF, 0xFFFF))
+            v = rnd.choice((b(), rnd.randrange(8), rnd.randrange(32))) if k > 0xFFFC else rnd.choice((0, 8, 12, 8, 9, 10, 11, 13, b() & 15, b()))
+            e((0x3E, v, 0x32) + w(k))
+            if rnd.random() < .7: e((0x3A,) + w(rnd.choice((rnd.randrange(0xF0, 0x100), rnd.randrange(0x400, 0x4000), rnd.randrange(0x4000, 0xC000), rnd.randrange(0x8000, 0xC000), 0xFFFF))))
+        elif r < .79:      # the cartridge RAM, or ROM, in slot 2
+            for _ in range(rnd.randrange(1, 4)): e((0x3E, b(), 0x32) + w(rnd.randrange(0x8000, 0xC000)) + (0x3A,) + w(rnd.randrange(0x8000, 0xC000)))
             e((0xDB, 0xBF))
             if rnd.random() < .5: reg(1, regs[1] | 0x20)
             else: reg(10, rnd.choice((0, 5, 30, 100, 192, 192, 191, 64))); reg(0, regs[0] | 0x10)
@@ -177,8 +193,10 @@ def image4(rnd):
         elif r < .95: e((0xC6 | rnd.randrange(8) << 3, b()))
         else: k = rnd.randrange(4); e((rnd.choice((0x20, 0x28, 0x30, 0x38)), k) + tuple(rnd.choice((0, 0x3C)) for _ in range(k)))
     e((0xC3,) + w(loop))
-    assert start + len(code) < TABLE
-    cart[start:start + len(code)] = code
+    assert start + len(code) < 0x3000
+    head = bytes(cart[:0x100]) + bytes(code)
+    for bank in range(0, size, 16384):    # all the same but $F0-$FF, which tell the first 1 KiB from slot 0
+        cart[bank:bank + len(head)] = head; cart[bank + 0xF0:bank + 0x100] = rnd.randbytes(16)
     return bytes(cart), loop
 
 
@@ -194,7 +212,7 @@ def run(job):
     with tempfile.TemporaryDirectory() as d:
         lines = []; plan = []
         for n in range(count):
-            rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3); cart, loop = image4(rnd) if kind == 2 else image(rnd)
+            rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3); cart, loop = image4(rnd) if kind == 2 else image(rnd, rnd.choice((49152, 49152, 32768, 16384)))
             given = [inputs(rnd, kind) for _ in range(pictures)]
             Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, kind, given, loop))
             lines.append(f'S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
@@ -231,6 +249,7 @@ def run(job):
                 elif data[at + 8192:at + 8192 + 16384] != bytes(m.vram): wrong = 'VRAM at the end'
                 elif list(data[at + 24576:at + 24592]) != m.regs: wrong = f'registers {list(data[at + 24576:at + 24592])} not {m.regs}'
                 elif data[at + 24592:at + 24624] != bytes(m.cram): wrong = 'CRAM at the end'
+                elif data[at + 24624:at + 57392] != bytes(m.cart_ram): wrong = 'cartridge RAM at the end'
             if m.loops > 1: rounds += 1
             if wrong:
                 bad += 1; text.append(f'seed {seed} program {n} ({("SG-1000", "SC-3000", "Mark III")[kind]}): {wrong}')

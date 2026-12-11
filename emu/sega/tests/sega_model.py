@@ -35,7 +35,9 @@ LEGACY = (0x00, 0x00, 0x08, 0x0C, 0x10, 0x30, 0x01, 0x3C, 0x02, 0x03, 0x05, 0x0F
 class Machine:
     def __init__(self, cart, kind=0):
         kind = int(kind); self.kind = kind; self.sc = kind == 1; self.sms = kind == 2
-        self.cart = bytes(cart) + bytes([255]) * (49152 - len(cart))
+        self.cart = bytes(cart) + bytes([255]) * max(0, 49152 - len(cart)); self.size = max(len(cart), 16384)
+        self.cart_ram = bytearray(32768); self.ram_used = False
+        self.ctl = [0, 0, 1, 2]; self.bank = [0, self.bank_of(1), self.bank_of(2)]
         self.ram = bytearray(8192 if self.sms else 2048 if self.sc else 1024)
         self.t = 0; self.frames = 0
         self.a = self.f = 0xFF; self.b = self.c = self.d = self.e = self.h = self.l = 0
@@ -69,14 +71,34 @@ class Machine:
         else: setattr(self, name[0], v >> 8); setattr(self, name[1], v & 255)
 
     # ---- memory
+    def bank_of(self, n):
+        count = (self.size + 16383) // 16384; p = 1
+        while p < count: p *= 2
+        return n % p % count
+
     def peek(self, address):
         if self.trace is not None: return self.mem[address]
+        if self.sms and address < 0xC000:
+            if address < 0x400: return self.cart[address]
+            slot = address >> 14
+            if slot == 2 and self.ctl[0] & 8: return self.cart_ram[(self.ctl[0] & 4) << 12 | address & 0x3FFF]
+            at = self.bank[slot] * 16384 + (address & 0x3FFF)
+            return self.cart[at] if at < len(self.cart) else 255
+        if 0x8000 <= address < 0xC000 and self.size <= 32768: return self.cart_ram[address - 0x8000]
         if address < 0xC000: return self.cart[address]
         return self.ram[address % len(self.ram)]
 
     def poke(self, address, v):
         if self.trace is not None: self.mem[address] = v; return
+        if not self.sms and 0x8000 <= address < 0xC000 and self.size <= 32768: self.cart_ram[address - 0x8000] = v
+        if self.sms and 0x8000 <= address < 0xC000 and self.ctl[0] & 8: self.cart_ram[(self.ctl[0] & 4) << 12 | address & 0x3FFF] = v
         if address >= 0xC000: self.ram[address % len(self.ram)] = v
+        if self.sms and address >= 0xFFFC:
+            k = address - 0xFFFC; self.ctl[k] = v
+            if k:
+                shift = (0, 0x18, 0x10, 8)[self.ctl[0] & 3]
+                self.bank = [self.bank_of(self.ctl[i + 1] + shift) for i in range(3)]
+            if self.ctl[0] & 8: self.ram_used = True
 
     def note(self, *addresses):
         if self.trace is not None: self.trace += addresses
@@ -533,4 +555,4 @@ class Machine:
                 self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl]
                 + self.tone + [x for i in range(4) for x in (self.vol[i], self.cnt[i], self.bit[i])]
                 + [self.noise, self.lfsr, self.chosen, self.next_tick - self.base, -((self.done + 1) * CPU // -48000) - self.base,
-                   self.acc, self.nacc, self.done % 48000, self.made])
+                   self.acc, self.nacc, self.done % 48000, self.made] + self.ctl + self.bank + [-1 if self.ram_used else 0])

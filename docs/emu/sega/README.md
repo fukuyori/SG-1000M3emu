@@ -1,6 +1,6 @@
 # Sega SG-1000, SC-3000 and Mark III (work in progress)
 
-Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done so far: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG). Cartridges, loading and the window come in later stages.
+Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done so far: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG); stage 4, the cartridges and loading games. The window comes in stage 5.
 
 ## The machine
 
@@ -9,7 +9,10 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | Word | |
 |---|---|
 | `SG-1000`, `SC-3000`, `MARK-III` | Choose the machine of the next `MACHINE-START` |
-| `CART` | 48 KiB at $0000-$BFFF; `CART-CLEAR` fills it with $FF |
+| `CART`, `CART-SIZE` | The cartridge, up to 1 MiB; `CART-CLEAR` fills it with $FF |
+| `LOAD-GAME` | ( c-addr u -- ) Load a game file and its save file (`emu/sega/cartridge.fs`); then `MACHINE-START` |
+| `CHOOSE-KIND` | ( kind -- ) 0, 1 or 2 to choose the machine, -1 to go by the ending of the file |
+| `SAVE-STORE` | Write the cartridge RAM to game.sav when it has changed |
 | `MACHINE-START` | Power on with the cartridge in `CART` |
 | `FRAME` | Run one picture: 262 lines of 228 T-states (59736) |
 | `SAMPLES`, `SAMPLE#` | The sound of the picture: `SAMPLE#` samples of 16 bits, 48000 a second |
@@ -19,7 +22,7 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | `PAUSE` | The pause button: the NMI |
 | `RESET-BUTTON` | The reset button of the Master System: -1 while pressed |
 
-- Memory: the cartridge at $0000-$BFFF; RAM at $C000-$FFFF, 1 KiB on the SG-1000, 2 KiB on the SC-3000 and 8 KiB on the Mark III, repeated. The Sega mapper comes in stage 4.
+- Memory: the cartridge at $0000-$BFFF; RAM at $C000-$FFFF, 1 KiB on the SG-1000, 2 KiB on the SC-3000 and 8 KiB on the Mark III, repeated. Cartridges: see below.
 - Ports, by A7 and A6: $00-$7F read $FF, and $40-$7F write the PSG. $80-$BF are the VDP: A0 low the data, high the control and the status. $C0-$FF: on the SG-1000, the pads ($DC, and $DD with bits 4-7 reading 1); on the SC-3000, the 8255. Its port C bits 0-2 choose the keyboard row; row 7 is the pads. Port B bits 4-7 read 0 1 1 1 from the top. A port is read or written 2 T-states into its I/O cycle.
 - The 8255 works in mode 0. A control word with bit 7 set chooses the direction of each port and clears the output latches. A port that is an output reads its latch, and a half of port C that is an input reads 1s. The keyboard row is the latch of port C whatever its direction. At power on all ports are inputs.
 - The Mark III is an export Master System, NTSC (SMS Power, "I/O port map", "Peripheral ports", "Reset button"). By A7, A6 and A0:
@@ -48,6 +51,25 @@ From the TI data sheet (1982) and Sean Young's "TMS9918A" (SMS Power). Where the
   - the 4K setting of R1 bit 7;
   - external video;
   - the time a VRAM access takes (the CPU never waits).
+
+## Cartridges and files
+
+- `emu/sega/cartridge.fs` loads `.sg` (SG-1000), `.sc` (SC-3000) and `.sms` (Mark III) files, or a `.zip` with exactly one of them. Case is ignored, and the `._` files of macOS are left out. `CHOOSE-KIND` overrides the ending.
+- A file whose size is 512 more than a multiple of 16 KiB starts with a header of 512 bytes from a copier; it is left out.
+- At most 48 KiB on the SG-1000 and the SC-3000, and 1 MiB on the Mark III.
+- SG-1000 and SC-3000: the cartridge at $0000-$BFFF, without a mapper.
+  - Chosen here, because no source says which cartridges had RAM where: a cartridge of 32 KiB or less has 16 KiB of RAM at $8000-$BFFF. A game without RAM does not normally use those addresses.
+  - BASIC Level III B (32 KiB of RAM) may need more than this.
+- Mark III: the Sega mapper (SMS Power, "Mappers"), on every cartridge.
+  - $FFFD-$FFFF choose the 16 KiB banks of slots 0-2; the first 1 KiB always stays the start of the cartridge. They are written to the RAM too.
+  - $FFFC bits 1-0 add $18, $10 or $08 to the banks. The shift takes effect at the next write to any of $FFFD-$FFFF, and then on all three slots.
+  - A bank past the end is taken modulo the next power of 2 (SMS Power), then modulo the number of banks (chosen here, for sizes that are not a power of 2).
+  - $FFFC bit 3 puts 16 KiB of the 32 KiB of cartridge RAM in slot 2, and bit 2 chooses which.
+  - At power on $FFFC-$FFFF are 0, 0, 1, 2, as on the 315-5235.
+- The cartridge RAM of the Mark III is kept in game.sav beside the game, once the game has put it in slot 2. No header says whether a cartridge has a battery. A file of another size is not used and stays as it is, even one that appears while the game runs. A new file is written first and then renamed, as on the NES.
+- A game that cannot be loaded (its file, its size, or its save) changes nothing: the game before goes on.
+- No BIOS: the Mark III has none, and the Master System BIOS leaves only the mapper, which starts as above.
+- Not done: $FFFC bit 4 (cartridge RAM at $C000) and bit 7 (writes to the ROM), which the page says no known software uses; port $3E; the Codemasters, Korean and other mappers.
 
 ## The VDP of the Mark III
 
@@ -109,11 +131,15 @@ From the repository root, with `sigma` of ForthSigma 0.15.1 or later:
   - A third of the programs run on each machine.
   - On the SG-1000 and the SC-3000 the programs use all modes and sprite sizes, and the fifth sprite and collisions. They read the status and wait for F, use the read-ahead buffer and half pairs, read the pads, the keyboard and the 8255, and use HALT, IM 1 and the pause button.
   - On all three machines they write the PSG: tones (also 0 and 1), volumes, the noise in all its modes, and data bytes.
+  - On the SG-1000 and the SC-3000 the cartridges are 16, 32 or 48 KiB, and the programs use the RAM at $8000.
+  - On the Mark III the cartridges are 32 KiB to 512 KiB; the programs write the mapper (banks, the shift, the cartridge RAM) and read what it shows.
   - On the Mark III they use mode 4 (and now and then the old modes) and the colour RAM. They set registers 0-10: scroll, the locks, the left column and the line counter. They write sprite tables of 64, and use the line and the frame interrupt, the V and H counters, port $3F with its TH and TR pins, port $3E, the pads and the reset button.
-  - Seeds 1 to 3 with 400 programs of 8 pictures, and seed 7 with 48 programs of 40 pictures: 0 different. In 1,146 of the 1,248 programs the CPU went round the whole program more than once; the rest still wait in a loop at the end (for F with the interrupt reading it, for example).
-  - 82 errors put in on purpose were all found: 25 in stage 1, 41 in stage 2 and 16 in stage 3. With 192 programs of 8 pictures 79 were found; the other 3 with 400. Two errors of stage 3 had at first been written so that they changed nothing, and were written again.
+  - Seeds 1 to 3 with 400 programs of 8 pictures, and seed 7 with 48 programs of 40 pictures: 0 different. In 1,165 of the 1,248 programs the CPU went round the whole program more than once; the rest still wait in a loop at the end (for F with the interrupt reading it, for example).
+  - 102 errors put in on purpose were all found: 25 in stage 1, 41 in stage 2, 16 in stage 3 and 20 in stage 4 (10 of them by `test_cart.py`). With 192 programs of 8 pictures 101 were found; the other one with 400. Two errors of stage 3 had at first been written so that they changed nothing, and were written again.
 - Speed, i7 without a window, with the sound: about 4.7 ms a picture in Graphics II and 8.2 ms in mode 4 with sprites (a real picture is 16.7 ms). The PSG alone takes about 1.9 ms.
+- `python3 emu/sega/tests/test_cart.py SIGMA` makes game files and ZIP files and checks the loading, the sizes, the header, the endings, the mapper on a loaded game, the RAM at $8000, game.sav, and that a failed load leaves the game before: 21 checks, 0 wrong.
 - Seed 9 with 24 programs of 130 pictures (over 2 seconds, past the point where the count of samples is brought back each second): 0 different.
+- Stage 4: a codex review found four points, all fixed. A game whose save could not be read had already replaced the game before; now everything is checked and read first. `SAVE-STORE` could write over a save of another size that appeared while the game ran. `test_cart.py` did not look at the exit code of sigma. The docs did not say that the shift acts on all three slots, nor that the modulo by the number of banks is a choice.
 - Stage 3: a codex review found one point, fixed: after about 621 days the time of the next sample overflowed 64 bits. The count now goes back by 48000 each second.
 - Stage 2: a codex review found two points. The order of the bits of $3F in the docs was wrong, and is fixed. It also said that M1 does not change mode 4 on the 315-5124; the table of section 6 says it does ("Invalid text mode" in the SMS VDP column), so that is kept.
 - Stage 1: a codex review found five points, all fixed (and a second review two more in the tests: a half pair could still keep the interrupt off before HALT, and the first byte of a pending pair was not compared): a write by the last instruction of a picture showed in line 0 of the next one; the 8255 had no directions; some programs stopped in HALT for good; the state of the VDP and the 8255 was not compared; the docs left out that the sprite number is kept while 5S is set.
