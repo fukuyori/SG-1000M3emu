@@ -6,7 +6,10 @@ From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs
 The programs set the VDP registers (all modes, sprites of all sizes, the interrupt on and off), set the address
 for writing and reading, fill the VRAM, write sprite tables, read the data and the status, wait for F, write half a pair,
 read the pads and on the SC-3000 the keyboard and the 8255 (its directions and latches too), write the PSG, wait in loops and in HALT, and use
-the stack and the RAM, with interrupts in IM 1 and the pause button (NMI). Half of them run on the SC-3000."""
+the stack and the RAM, with interrupts in IM 1 and the pause button (NMI).
+A third of the programs run on each machine. Those of the Mark III use mode 4 (and now and then the old modes), the
+colour RAM, registers 0-10 (scroll, the locks, the left column, the line counter), sprite tables of 64, the line
+and the frame interrupt, the V and H counters, port $3F and its TH pins, $3E, the pads and the reset button."""
 import random, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,6 +20,7 @@ IRQ = bytes((0xF5, 0x3A, 0x00, 0xC0, 0x3C, 0x32, 0x00, 0xC0, 0xDB, 0xBF, 0xF1, 0
 IRQ_NO_READ = bytes((0xF5, 0x3A, 0x00, 0xC0, 0x3C, 0x32, 0x00, 0xC0, 0x00, 0x00, 0xF1, 0xFB, 0xC9))
 NMI = bytes((0xF5, 0x3A, 0x01, 0xC0, 0x3C, 0x32, 0x01, 0xC0, 0xF1, 0xED, 0x45))
 TABLE = 0x8000     # 4 KiB of data for the VRAM: sprite tables and bytes at random
+TABLE4 = 0x8400    # 256 bytes: a sprite table of the Mark III
 
 
 def image(rnd):
@@ -27,8 +31,10 @@ def image(rnd):
     for k in range(32):      # sprite tables: Y mostly on the screen, now and then 208
         y = rnd.choice((rnd.randrange(0, 200), rnd.randrange(256), 208 if rnd.random() < .03 else rnd.randrange(240, 256)))
         cart[TABLE + 4 * k:TABLE + 4 * k + 4] = bytes((y, rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)))
+    for k in range(64):
+        cart[TABLE4 + k] = rnd.choice((rnd.randrange(0, 200), rnd.randrange(256), 208 if rnd.random() < .02 else rnd.randrange(236, 256), rnd.randrange(60, 80)))
     code = bytearray(); e = code.extend; b = lambda: rnd.randrange(256); w = lambda n: (n & 255, n >> 8)
-    regs = [0] * 8
+    regs = [0] * 16
 
     def reg(r, v): regs[r] = v; e((0x3E, v, 0xD3, 0xBF, 0x3E, 0x80 | r, 0xD3, 0xBF))
 
@@ -85,11 +91,86 @@ def image(rnd):
     return bytes(cart), loop
 
 
-def inputs(rnd, sc):
+def image4(rnd):
+    """A program for the Mark III."""
+    cart = bytearray(image(rnd)[0][:0x100]) + bytearray(rnd.randbytes(49152 - 0x100)); start = 0x0100
+    for k in range(64):
+        cart[TABLE4 + k] = rnd.choice((rnd.randrange(0, 200), rnd.randrange(256), 208 if rnd.random() < .02 else rnd.randrange(236, 256), rnd.randrange(60, 80)))
+    code = bytearray(); e = code.extend; b = lambda: rnd.randrange(256); w = lambda n: (n & 255, n >> 8)
+    regs = [0] * 16
+
+    def reg(r, v): regs[r] = v; e((0x3E, v, 0xD3, 0xBF, 0x3E, 0x80 | r, 0xD3, 0xBF))
+
+    def address(a, code=1): e((0x3E, a & 255, 0xD3, 0xBF, 0x3E, (a >> 8 & 0x3F) | code << 6, 0xD3, 0xBF))
+
+    def mode():
+        r0 = 4 if rnd.random() < .9 else rnd.choice((0, 2))
+        for bit in (8, 0x10, 0x20, 0x40, 0x80):
+            if rnd.random() < .3: r0 |= bit
+        r1 = (0x40 if rnd.random() < .92 else 0) | (0x20 if rnd.random() < .6 else 0) | rnd.randrange(4) | (0x80 if rnd.random() < .5 else 0)
+        if rnd.random() < .06: r1 |= rnd.choice((0x10, 0x08, 0x18))
+        reg(0, r0); reg(1, r1)
+
+    def value(r):
+        return {2: rnd.choice((0xFF, 0x0E, 0x0F, 0x07, b())), 3: rnd.choice((0xFF, b())), 4: rnd.choice((0xFF, b())),
+                5: rnd.choice((0xFF, 0x7F, 0x7E, b())), 6: rnd.choice((0xFF, 0xFB, 0x04, b())), 7: b(), 8: b(),
+                9: rnd.choice((b(), rnd.randrange(224), rnd.randrange(224, 256))), 10: rnd.choice((0, 1, 3, 10, 50, 191, 192, 192, 255, b()))}[r]
+
+    def fill(at, count):
+        address(at); e((0x21,) + w(rnd.randrange(0, 0xB000)) + (0x0E, count, 0x06, 0x00, 0x86, 0xD3, 0xBE, 0x23, 0x10, 0xFA, 0x0D, 0x20, 0xF5))
+
+    def colours():
+        address(rnd.choice((0, 0, b())), 3); e((0x21,) + w(rnd.randrange(0, 0xB000)) + (0x06, rnd.choice((32, 32, 16, 40)), 0x7E, 0xD3, 0xBE, 0x23, 0x10, 0xFA))
+
+    def sprites():
+        sa = (regs[5] >> 1 & 63) * 256 + rnd.choice((0, 0, 0, 0x80))
+        address(sa); e((0x21,) + w(TABLE4 + rnd.choice((0, 0, rnd.randrange(256)))) + (0x06, 0, 0x7E, 0xD3, 0xBE, 0x23, 0x10, 0xFA))
+
+    e((0x31,) + w(rnd.choice((0xDFF0, 0xFFF0, 0xC100))) + (0xED, 0x56))
+    mode()
+    for r in range(2, 11): reg(r, value(r))
+    colours(); fill(rnd.randrange(0, 0x4000), rnd.randrange(2, 9)); sprites()
+    if rnd.random() < .7: e((0xFB,))
+    loop = start + len(code)
+    for _ in range(rnd.randrange(8, 50)):
+        r = rnd.random()
+        if r < .07: mode()
+        elif r < .17: k = rnd.randrange(2, 11); reg(k, value(k))
+        elif r < .22: sprites()
+        elif r < .26: colours()
+        elif r < .30: fill(rnd.randrange(0, 0x4000), rnd.randrange(1, 5))
+        elif r < .34: address(b() << 8 | b(), rnd.choice((1, 1, 3))); e((0x3E, b(), 0x06, rnd.randrange(1, 40), 0xD3, 0xBE, 0x3C, 0x10, 0xFB))
+        elif r < .38: address(b() << 8 | b(), 0); e((0xDB, 0xBE) * rnd.randrange(1, 4))
+        elif r < .44: e((0xDB, rnd.choice((0xBF, 0xBF, 0x7E, 0x7F, 0x41, 0x81))))
+        elif r < .46: e((0x3E, b(), 0xD3, 0xBF))   # half a pair
+        elif r < .49: e((0xF3, 0xDB, 0xBF, 0xE6, 0x80, 0x28, 0xFA) + ((0xFB,) if rnd.random() < .5 else ()))   # wait for F
+        elif r < .54: e((0xDB, rnd.choice((0xDC, 0xDD, 0xDD, 0xC0, 0xC1, 0xFF, 0x3E, 0x3F, b()))))
+        elif r < .60:      # port $3F, then often what it changes
+            e((0x3E, rnd.choice((b(), 0xF5, 0x55, 0xFF, 0x0F, 0xAF, 0x00, 0xF0, 0x50, 0xA5)), 0xD3, rnd.choice((0x3F, 0x3F, 0x3F, 0x3E, 0x01, 0xDC, b()))))
+            if rnd.random() < .7: e((0xDB, rnd.choice((0x7F, 0x7F, 0xDC, 0xDD))))
+        elif r < .63: e((0x3E, b(), 0xD3, rnd.choice((0x7F, 0x7E, b()))))
+        elif r < .67: e((0x01, b(), b(), 0xED, rnd.choice((0x78, 0x79))))
+        elif r < .73: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
+        elif r < .79:      # HALT with an interrupt on, so that it ends
+            e((0xDB, 0xBF))
+            if rnd.random() < .5: reg(1, regs[1] | 0x20)
+            else: reg(10, rnd.choice((0, 5, 30, 100, 192, 192, 191, 64))); reg(0, regs[0] | 0x10)
+            e((0xFB, 0x76))
+        elif r < .84: e((0x3E, b(), 0x32) + w(rnd.randrange(0xC002, 0x10000)) + (0x3A,) + w(rnd.randrange(0xC000, 0x10000)))
+        elif r < .90: e((rnd.choice((0xC5, 0xD5, 0xE5, 0xF5)),)); e((rnd.choice((0xC1, 0xD1, 0xE1, 0xF1)),))
+        elif r < .95: e((0xC6 | rnd.randrange(8) << 3, b()))
+        else: k = rnd.randrange(4); e((rnd.choice((0x20, 0x28, 0x30, 0x38)), k) + tuple(rnd.choice((0, 0x3C)) for _ in range(k)))
+    e((0xC3,) + w(loop))
+    assert start + len(code) < TABLE
+    cart[start:start + len(code)] = code
+    return bytes(cart), loop
+
+
+def inputs(rnd, kind):
     pad_a = 255 & ~(1 << rnd.randrange(8)) if rnd.random() < .3 else 255
     pad_b = 15 & ~(1 << rnd.randrange(4)) if rnd.random() < .3 else 15
-    rows = [0xFFF & ~(1 << rnd.randrange(12)) if sc and rnd.random() < .1 else 0xFFF for _ in range(7)]
-    return pad_a, pad_b, rows, rnd.random() < .1
+    rows = [0xFFF & ~(1 << rnd.randrange(12)) if kind == 1 and rnd.random() < .1 else 0xFFF for _ in range(7)]
+    return pad_a, pad_b, rows, kind == 2 and rnd.random() < .15, rnd.random() < .1
 
 
 def run(job):
@@ -97,20 +178,20 @@ def run(job):
     with tempfile.TemporaryDirectory() as d:
         lines = []; plan = []
         for n in range(count):
-            rnd = random.Random(seed * 100000 + n); cart, loop = image(rnd); sc = rnd.random() < .5
-            given = [inputs(rnd, sc) for _ in range(pictures)]
-            Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, sc, given, loop))
-            lines.append(f'S" {d}/{n}.bin" {-1 if sc else 0} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
-            lines += [f'{a} {b} {" ".join(map(str, rows))} {-1 if p else 0} GIVE STEP' for a, b, rows, p in given] + ['MEM OUT-CLOSE']
+            rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3); cart, loop = image4(rnd) if kind == 2 else image(rnd)
+            given = [inputs(rnd, kind) for _ in range(pictures)]
+            Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, kind, given, loop))
+            lines.append(f'S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
+            lines += [f'{a} {b} {" ".join(map(str, rows))} {-1 if rs else 0} {-1 if p else 0} GIVE STEP' for a, b, rows, rs, p in given] + ['MEM OUT-CLOSE']
         Path(d, 'run.fs').write_text('\n'.join(lines) + '\n')
         r = subprocess.run([sigma, 'emu/sega/tests/replay.fs', '-e', f'INCLUDE {d}/run.fs', '-e', 'BYE'], capture_output=True, text=True)
         out = [x for x in r.stdout.splitlines() if '=' in x or 'stopped' in x]
-        for n, (cart, sc, given, loop) in enumerate(plan):
-            m = Machine(cart, sc); m.loop_pc = loop
+        for n, (cart, kind, given, loop) in enumerate(plan):
+            m = Machine(cart, kind); m.loop_pc = loop
             data = Path(d, f'{n}.out').read_bytes() if Path(d, f'{n}.out').exists() else b''
             wrong = ''; at = 0
-            for f, (a, b, rows, p) in enumerate(given):
-                m.pad_a, m.pad_b, m.keys = a, b, rows; m.reads = []
+            for f, (a, b, rows, rs, p) in enumerate(given):
+                m.pad_a, m.pad_b, m.keys, m.reset = a, b, rows, rs; m.reads = []
                 if p: m.nmi_at = min(m.nmi_at, m.t)
                 try: picture = m.frame()
                 except ValueError as x: wrong = f'model: {x}'; break
@@ -127,13 +208,14 @@ def run(job):
                 if wrong: break
                 at += 49152
             if not wrong:
-                ram = data[at:at + 2048]; size = len(m.ram)
+                ram = data[at:at + 8192]; size = len(m.ram)
                 if ram[:size] != bytes(m.ram): wrong = 'RAM at the end'
-                elif data[at + 2048:at + 2048 + 16384] != bytes(m.vram): wrong = 'VRAM at the end'
-                elif list(data[at + 18432:at + 18440]) != m.regs: wrong = f'registers {list(data[at + 18432:at + 18440])} not {m.regs}'
+                elif data[at + 8192:at + 8192 + 16384] != bytes(m.vram): wrong = 'VRAM at the end'
+                elif list(data[at + 24576:at + 24592]) != m.regs: wrong = f'registers {list(data[at + 24576:at + 24592])} not {m.regs}'
+                elif data[at + 24592:at + 24624] != bytes(m.cram): wrong = 'CRAM at the end'
             if m.loops > 1: rounds += 1
             if wrong:
-                bad += 1; text.append(f'seed {seed} program {n} ({"SC-3000" if sc else "SG-1000"}): {wrong}')
+                bad += 1; text.append(f'seed {seed} program {n} ({("SG-1000", "SC-3000", "Mark III")[kind]}): {wrong}')
                 if r.stderr: text.append(r.stderr[-300:])
                 break    # the lines of the later programs no longer fit
     return bad, text, rounds

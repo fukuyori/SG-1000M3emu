@@ -7,14 +7,15 @@ VARIABLE OUT VARIABLE IN-XT
 : OUT-CLOSE ( -- ) OUT @ CLOSE-FILE THROW ;
 : PUT ( c-addr u -- ) OUT @ WRITE-FILE THROW ;
 : LOG-IN ( port -- byte ) IN-XT @ EXECUTE DUP . ;
-: CARTRIDGE ( c-addr u sc? -- ) \ the cartridge and the machine
- SC? ! R/O BIN OPEN-FILE THROW >R CART 49152 R@ READ-FILE THROW DROP R> CLOSE-FILE THROW
+: CARTRIDGE ( c-addr u kind -- ) \ the cartridge and the machine: 0 SG-1000, 1 SC-3000, 2 Mark III
+ KIND ! R/O BIN OPEN-FILE THROW >R CART 49152 R@ READ-FILE THROW DROP R> CLOSE-FILE THROW
  MACHINE-START PORT-IN-XT @ IN-XT ! ['] LOG-IN PORT-IN-XT ! ;
-: GIVE ( pad-a pad-b row0 ... row6 pause -- ) \ the keyboard rows: port A + 256 * port B
- IF PAUSE THEN 0 6 DO DUP 255 AND I KEYS-A + C! 8 RSHIFT I KEYS-B + C! -1 +LOOP PAD-B ! PAD-A ! ;
+: GIVE ( pad-a pad-b row0 ... row6 reset pause -- ) \ the keyboard rows: port A + 256 * port B
+ IF PAUSE THEN RESET-BUTTON ! 0 6 DO DUP 255 AND I KEYS-A + C! 8 RSHIFT I KEYS-B + C! -1 +LOOP PAD-B ! PAD-A ! ;
 : STEP ( -- )
  ['] FRAME CATCH ?DUP IF ." stopped at " R.PC @ . CR THROW THEN
  ." = " R.PC @ . R.SP @ . R.A @ . R.F @ . R.BC @ . R.DE @ . R.HL @ . R.IX @ . R.I @ . R-REG . IFF1 @ . R.IM @ . R.WZ @ .
  CYCLES @ . VDP-ADDR @ . VDP-LATCH @ . VDP-BUFFER @ . VDP-STATUS @ . F-AT @ . PORT-C @ . PORT-A-OUT @ . PORT-B-OUT @ .
- PPI-MODE @ $9B AND . VDP-LOW @ . CR PIXELS 49152 PUT ;
-: MEM ( -- ) WRAM 2048 PUT VRAM 16384 PUT VDP-REGS 8 PUT ;
+ PPI-MODE @ $9B AND . VDP-LOW @ . VDP-CODE @ . LC @ . LINE-PENDING @ NEVER < . VSCROLL @ . IO-CONTROL @ . H-LATCH @ .
+ MEMORY-CONTROL @ . CR PIXELS 49152 PUT ;
+: MEM ( -- ) WRAM 8192 PUT VRAM 16384 PUT VDP-REGS 16 PUT CRAM 32 PUT ;

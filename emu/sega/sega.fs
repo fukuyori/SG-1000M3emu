@@ -1,6 +1,7 @@
-\ Sega SG-1000 and SC-3000: the Z80 of emu/z80 at 3579545 Hz, the TMS9918A (tms9918.fs), the cartridge at
-\ $0000-$BFFF, the RAM at $C000-$FFFF (1 KiB on the SG-1000, 2 KiB on the SC-3000, each repeated), the pads and on
-\ the SC-3000 the keyboard through an 8255. INCLUDE emu/sega/sega.fs loads the words into the vocabulary SEGA.
+\ Sega SG-1000, SC-3000, and Mark III / Master System: the Z80 of emu/z80 at 3579545 Hz, the TMS9918A (tms9918.fs)
+\ or the VDP of the Mark III (mode4.fs), the cartridge at $0000-$BFFF, the RAM at $C000-$FFFF (1 KiB on the SG-1000,
+\ 2 KiB on the SC-3000, 8 KiB on the Mark III, each repeated), the pads and on the SC-3000 the keyboard through an
+\ 8255. INCLUDE emu/sega/sega.fs loads the words into the vocabulary SEGA.
 \ SG-1000 or SC-3000 choose the machine of the next POWER.
 \ Ports (SMS Power, "SG-1000 / SC-3000 I/O port map"), by A7 and A6: $00-$7F read $FF, $40-$7F write the PSG;
 \ $80-$BF the VDP (A0: data or control and status); $C0-$FF on the SG-1000 the pads (A0: $DC or $DD), on the
@@ -15,23 +16,36 @@
 \ half of port C reads 1s. The keyboard row is the latch of port C, whatever its direction. At power on all are
 \ inputs ($9B) and the latches are 0.
 \ The pause button (PAUSE) is the NMI.
+\ The Mark III and the Master System (SMS Power, "I/O port map", "Peripheral ports", "Reset button"; an export
+\ Master System, NTSC), by A7, A6 and A0: $00-$3F read $FF, write $3E (memory control: kept, used in a later
+\ step) or $3F (I/O control); $40-$7F read the V counter or the H counter, write the PSG; $80-$BF the VDP; $C0-$FF
+\ read $DC or $DD and write nothing. $DC as on the SG-1000; $DD bits 0-3 as on the SG-1000, bit 4 the reset
+\ button, bit 5 1, bits 6 and 7 the TH pins of pads 1 and 2. $3F: bits 0-3 make TR and TH of pad 1 and TR and TH
+\ of pad 2 inputs (1) or outputs, bits 4-7 the levels of the outputs (in the order TR 1, TH 1, TR 2, TH 2). A pin
+\ that is an output reads its level, a TH that is an input reads 1. When a TH changes, the H counter is kept for
+\ $7F (0 at power on). At power on $3F is $FF.
 INCLUDE emu/z80/z80.fs
 BASE @ DECIMAL
 VOCABULARY SEGA
 ALSO Z80 ALSO SEGA DEFINITIONS
 INCLUDE emu/sega/tms9918.fs
+INCLUDE emu/sega/mode4.fs
 
-VARIABLE SC? \ the machine of the next POWER: 0 the SG-1000, -1 the SC-3000
-: SG-1000 ( -- ) 0 SC? ! ;
-: SC-3000 ( -- ) -1 SC? ! ;
-VARIABLE IS-SC \ the machine running
+VARIABLE KIND \ the machine of the next MACHINE-START: 0 the SG-1000, 1 the SC-3000, 2 the Mark III
+: SG-1000 ( -- ) 0 KIND ! ;
+: SC-3000 ( -- ) 1 KIND ! ;
+: MARK-III ( -- ) 2 KIND ! ;
+VARIABLE IS-SC VARIABLE IS-SMS \ the machine running
 
 \ ---- Memory
 CREATE CART 49152 ALLOT \ the cartridge; $FF where it has nothing
-CREATE WRAM 2048 ALLOT
+CREATE WRAM 8192 ALLOT
 : MEMORY-MAP ( -- )
- BUS-RESET CART 0 192 MAP-ROM IS-SC @ IF 2048 ELSE 1024 THEN { size }
+ BUS-RESET CART 0 192 MAP-ROM IS-SMS @ IF 8192 ELSE IS-SC @ IF 2048 ELSE 1024 THEN THEN { size }
  64 0 DO WRAM I 256 * size MOD + $C0 I + 1 MAP-RAM LOOP ;
+
+DEFER PSG-WRITE ( byte -- ) \ the sound: a later step
+' DROP IS PSG-WRITE
 
 \ ---- Pads and keyboard, 0 when pressed
 VARIABLE PAD-A VARIABLE PAD-B \ as $DC and $DD read them (PAD-B: bits 0-3)
@@ -49,15 +63,34 @@ VARIABLE PPI-MODE \ the last control word with bit 7 set
  DUP 128 AND IF PPI-MODE ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! 0 PORT-C ! EXIT THEN
  DUP 2/ 7 AND 1 SWAP LSHIFT SWAP 1 AND IF PORT-C @ OR ELSE INVERT PORT-C @ AND THEN PORT-C ! ;
 
+\ ---- The ports of the Mark III
+VARIABLE IO-CONTROL VARIABLE MEMORY-CONTROL VARIABLE H-LATCH VARIABLE RESET-BUTTON \ RESET-BUTTON: -1 when pressed
+: TH-LEVELS ( -- n ) \ bit 0 TH of pad 1, bit 1 TH of pad 2
+ IO-CONTROL @ DUP 2 AND IF 1 ELSE DUP 5 RSHIFT 1 AND THEN SWAP DUP 8 AND IF DROP 2 ELSE 6 RSHIFT 2 AND THEN OR ;
+: IO-CONTROL! ( byte -- ) TH-LEVELS SWAP IO-CONTROL ! TH-LEVELS <> IF CYCLES @ H-COUNTER H-LATCH ! THEN ;
+: PORT-DC ( -- byte ) PAD-A @ IO-CONTROL @ 1 AND 0= IF 223 AND IO-CONTROL @ 16 AND 1 LSHIFT OR THEN ;
+: PORT-DD ( -- byte )
+ PAD-B @ 15 AND IO-CONTROL @ 4 AND 0= IF 7 AND IO-CONTROL @ 64 AND 3 RSHIFT OR THEN
+ RESET-BUTTON @ 0= 16 AND OR 32 OR TH-LEVELS 6 LSHIFT OR ;
+: SMS-IN ( port -- byte )
+ 255 AND DUP 64 < IF DROP 255 EXIT THEN
+ DUP 128 < IF 1 AND IF H-LATCH @ ELSE CYCLES @ V-COUNTER THEN EXIT THEN
+ DUP 192 < IF 1 AND IF VDP-STATUS@ ELSE VDP-DATA@ THEN EXIT THEN
+ 1 AND IF PORT-DD ELSE PORT-DC THEN ;
+: SMS-OUT ( byte port -- )
+ 255 AND DUP 64 < IF 1 AND IF IO-CONTROL! ELSE MEMORY-CONTROL ! THEN EXIT THEN
+ DUP 128 < IF DROP PSG-WRITE EXIT THEN
+ DUP 192 < IF 1 AND IF VDP-CONTROL! ELSE VDP-DATA! THEN EXIT THEN 2DROP ;
+
 \ ---- Ports
-DEFER PSG-WRITE ( byte -- ) \ the sound: a later step
-' DROP IS PSG-WRITE
 : IN-NOW ( port -- byte )
+ IS-SMS @ IF SMS-IN EXIT THEN
  255 AND DUP 128 < IF DROP 255 EXIT THEN
  DUP 192 < IF 1 AND IF VDP-STATUS@ ELSE VDP-DATA@ THEN EXIT THEN
  IS-SC @ IF 3 AND CASE 0 OF PPI-A ENDOF 1 OF PPI-B ENDOF 2 OF PPI-C ENDOF >R 255 R> ENDCASE EXIT THEN
  1 AND IF PAD-B @ 15 AND $F0 OR ELSE PAD-A @ THEN ;
 : OUT-NOW ( byte port -- )
+ IS-SMS @ IF SMS-OUT EXIT THEN
  255 AND DUP 64 < IF 2DROP EXIT THEN
  DUP 128 < IF DROP PSG-WRITE EXIT THEN
  DUP 192 < IF 1 AND IF VDP-CONTROL! ELSE VDP-DATA! THEN EXIT THEN
@@ -69,8 +102,8 @@ DEFER PSG-WRITE ( byte -- ) \ the sound: a later step
 \ ---- The machine
 VARIABLE FRAMES \ pictures since POWER
 : MACHINE-START ( -- ) \ power on with the cartridge in CART
- SC? @ IS-SC ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
- WRAM 2048 ERASE KEYS-UP 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES ! ;
+ KIND @ 1 = IS-SC ! KIND @ 2 = DUP IS-SMS ! SMS-VDP ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
+ WRAM 8192 ERASE KEYS-UP 0 RESET-BUTTON ! $FF IO-CONTROL ! 0 MEMORY-CONTROL ! 0 H-LATCH ! LC-POWER 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES ! ;
 : CART-CLEAR ( -- ) CART 49152 255 FILL ;
 : PAUSE ( -- ) CYCLES @ NMI-SET ;
 : FRAME ( -- ) \ one picture in PIXELS

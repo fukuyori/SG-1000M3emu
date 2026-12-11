@@ -18,9 +18,15 @@
 \   4 dots of the text colour and 2 of the backdrop; M1 with M2 is text; M2 with M3 is multicolour.
 \ - Not done: the 4K setting of R1 bit 7 (16 KiB always), the external video of R0 bit 0, the time a VRAM access
 \   takes (the CPU never has to wait).
+\ With SMS-VDP set, the same words are the VDP of the Mark III and the Master System (315-5124): emu/sega/mode4.fs
+\ gives it mode 4, the colour RAM, the line interrupt and the times of its lines; in the old modes it draws as the
+\ TMS9918A, in the colours of LEGACY.
 
 CREATE VRAM 16384 ALLOT
-CREATE VDP-REGS 8 ALLOT
+CREATE VDP-REGS 16 ALLOT
+VARIABLE SMS-VDP \ -1: the VDP of the Mark III and the Master System
+CREATE CRAM 32 ALLOT \ its colours: bits 5-4 blue, 3-2 green, 1-0 red
+VARIABLE VDP-CODE \ the code of the last pair: 3 makes data writes go to CRAM
 VARIABLE VDP-ADDR   \ 14 bits
 VARIABLE VDP-LATCH  \ -1 after the first byte of a pair
 VARIABLE VDP-BUFFER \ the byte read ahead
@@ -28,8 +34,9 @@ VARIABLE VDP-STATUS \ 5S, C and the number; F is F-AT
 228 CONSTANT LINE-T
 262 CONSTANT LINES
 LINE-T LINES * CONSTANT FRAME-T
-LINE-T 192 * CONSTANT F-T
+LINE-T 192 * VALUE F-T \ the T-state at which F is set: on the Mark III that of line 193 (mode4.fs)
 32 CONSTANT LINE-AT \ the T-state of a line at which it is drawn
+VARIABLE LINE-PENDING \ the T-state at which the line interrupt became pending, NEVER when it is not (mode4.fs)
 VARIABLE F-AT \ the T-state at which F is set (or was, when it is not after CYCLES); never sooner than the read
 : R@V ( n -- byte ) VDP-REGS + C@ ;
 
@@ -96,35 +103,52 @@ CREATE SEEN 320 ALLOT \ for each dot from -32 to 287: 1 a sprite has a dot there
  { row line } line FIND-SPRITES ON-LINE# @ 0= IF EXIT THEN SEEN 320 ERASE
  ON-LINE# @ 0 DO row line ON-LINE I CELLS + @ DRAW-SPRITE LOOP ;
 
-: DRAW-LINE ( line -- )
+: TMS-LINE ( line -- )
  { line } line 256 * PIXELS + { row }
  1 R@V 64 AND 0= IF row 256 BACKDROP FILL EXIT THEN
  1 R@V 16 AND IF 1 R@V 8 AND IF row BARS ELSE row line TEXT THEN EXIT THEN
  1 R@V 8 AND IF row line MULTICOLOUR ELSE 0 R@V 2 AND IF row line GRAPHICS-2 ELSE row line GRAPHICS-1 THEN THEN
  row line SPRITES ;
+\ The colours of the TMS9918A modes on the Mark III (SMS Power, "Palette"): 6-bit colours as in CRAM
+CREATE LEGACY $00 C, $00 C, $08 C, $0C C, $10 C, $30 C, $01 C, $3C C, $02 C, $03 C, $05 C, $0F C, $04 C, $33 C, $15 C, $3F C,
+DEFER MODE4-LINE ( line -- ) DEFER LINES-NOW ( t -- ) DEFER LINE-INT-AT ( -- t ) DEFER VSCROLL-LATCH ( -- )
+: MODE4? ( -- flag ) SMS-VDP @ 0 R@V 4 AND 0<> AND 1 R@V 16 AND 0= AND ; \ M4 without M1
+: DRAW-LINE ( line -- )
+ SMS-VDP @ 0= IF TMS-LINE EXIT THEN DUP 0= IF VSCROLL-LATCH THEN MODE4? IF MODE4-LINE EXIT THEN
+ DUP TMS-LINE 256 * PIXELS + 256 OVER + SWAP DO I C@ LEGACY + C@ I C! LOOP ;
 VARIABLE NEXT-LINE \ the first line not drawn
 : VDP-NOW ( t -- ) \ draw the lines that start at or before this T-state
- BEGIN NEXT-LINE @ 192 < WHILE DUP NEXT-LINE @ LINE-T * LINE-AT + < IF DROP EXIT THEN NEXT-LINE @ DRAW-LINE 1 NEXT-LINE +! REPEAT DROP ;
+ SMS-VDP @ IF DUP LINES-NOW THEN BEGIN NEXT-LINE @ 192 < WHILE DUP NEXT-LINE @ LINE-T * LINE-AT + < IF DROP EXIT THEN NEXT-LINE @ DRAW-LINE 1 NEXT-LINE +! REPEAT DROP ;
 
 \ ---- The ports, at the T-state CYCLES
-: INT-UPDATE ( -- ) 1 R@V 32 AND IF F-AT @ NEVER ELSE NEVER NEVER THEN INT-SET ;
+: INT-UPDATE ( -- )
+ 1 R@V 32 AND IF F-AT @ ELSE NEVER THEN SMS-VDP @ IF 0 R@V 16 AND IF LINE-INT-AT MIN THEN THEN NEVER INT-SET ;
 : VDP-STATUS@ ( -- byte )
  CYCLES @ DUP VDP-NOW F-SET? 128 AND VDP-STATUS @ OR 0 VDP-LATCH !
  CYCLES @ DUP F-SET? IF F-T < IF F-T ELSE F-T FRAME-T + THEN F-AT ! ELSE DROP THEN \ the next F
- VDP-STATUS @ 31 AND VDP-STATUS ! INT-UPDATE ;
+ VDP-STATUS @ 31 AND VDP-STATUS ! NEVER LINE-PENDING ! INT-UPDATE ;
 : VDP-DATA@ ( -- byte )
  0 VDP-LATCH ! VDP-BUFFER @ VDP-ADDR @ DUP VRAM + C@ VDP-BUFFER ! 1+ 16383 AND VDP-ADDR ! ;
 : VDP-DATA! ( byte -- )
- 0 VDP-LATCH ! CYCLES @ VDP-NOW DUP VDP-BUFFER ! VDP-ADDR @ DUP >R VRAM + C! R> 1+ 16383 AND VDP-ADDR ! ;
+ 0 VDP-LATCH ! CYCLES @ VDP-NOW DUP VDP-BUFFER ! VDP-ADDR @ DUP >R
+ SMS-VDP @ VDP-CODE @ 3 = AND IF 31 AND CRAM ELSE VRAM THEN + C! R> 1+ 16383 AND VDP-ADDR ! ;
 VARIABLE VDP-LOW
+: SMS-CONTROL ( byte -- ) \ the second byte on the Mark III: the address and the code, then by the code
+ DUP 63 AND 8 LSHIFT VDP-LOW @ OR VDP-ADDR ! DUP 6 RSHIFT DUP VDP-CODE ! CASE
+  0 OF DROP VDP-ADDR @ DUP VRAM + C@ VDP-BUFFER ! 1+ 16383 AND VDP-ADDR ! ENDOF
+  2 OF CYCLES @ VDP-NOW 15 AND DUP 11 < IF VDP-LOW @ SWAP VDP-REGS + C! ELSE DROP THEN INT-UPDATE ENDOF
+  NIP ENDCASE ;
 : VDP-CONTROL! ( byte -- )
  VDP-LATCH @ 0= IF DUP VDP-LOW ! VDP-ADDR @ $3F00 AND OR VDP-ADDR ! -1 VDP-LATCH ! EXIT THEN
- 0 VDP-LATCH ! DUP 128 AND IF CYCLES @ VDP-NOW VDP-LOW @ SWAP 7 AND VDP-REGS + C! INT-UPDATE EXIT THEN
+ 0 VDP-LATCH ! SMS-VDP @ IF SMS-CONTROL EXIT THEN
+ DUP 128 AND IF CYCLES @ VDP-NOW VDP-LOW @ SWAP 7 AND VDP-REGS + C! INT-UPDATE EXIT THEN
  DUP 63 AND 8 LSHIFT VDP-LOW @ OR VDP-ADDR !
  64 AND 0= IF VDP-ADDR @ DUP VRAM + C@ VDP-BUFFER ! 1+ 16383 AND VDP-ADDR ! THEN ;
 
 : VDP-POWER ( -- )
- VRAM 16384 ERASE VDP-REGS 8 ERASE 0 VDP-ADDR ! 0 VDP-LATCH ! 0 VDP-BUFFER ! 0 VDP-STATUS ! 0 VDP-LOW !
- F-T F-AT ! 0 NEXT-LINE ! PIXELS 49152 ERASE INT-UPDATE ;
+ VRAM 16384 ERASE VDP-REGS 16 ERASE CRAM 32 ERASE 0 VDP-CODE ! NEVER LINE-PENDING ! 0 VDP-ADDR ! 0 VDP-LATCH ! 0 VDP-BUFFER ! 0 VDP-STATUS ! 0 VDP-LOW !
+ SMS-VDP @ IF LINE-T 193 * LINE-AT + ELSE LINE-T 192 * THEN TO F-T F-T F-AT ! 0 NEXT-LINE ! PIXELS 49152 ERASE INT-UPDATE ;
+DEFER VDP-FRAME-HOOK ( -- ) ' NOOP IS VDP-FRAME-HOOK \ mode4.fs: the line counter starts again
 : VDP-FRAME-END ( -- ) \ after the picture: the lines left, and the times of the next one
- FRAME-T VDP-NOW 0 NEXT-LINE ! FRAME-T NEGATE F-AT +! INT-UPDATE ;
+ FRAME-T VDP-NOW 0 NEXT-LINE ! FRAME-T NEGATE F-AT +! LINE-PENDING @ NEVER < IF FRAME-T NEGATE LINE-PENDING +! THEN
+ VDP-FRAME-HOOK INT-UPDATE ;

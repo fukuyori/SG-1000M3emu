@@ -1,4 +1,4 @@
-"""A plain model of the SG-1000 and the SC-3000, written apart from emu/sega/*.fs, for compare_sega.py.
+"""A plain model of the SG-1000, the SC-3000 and the Mark III, written apart from emu/sega/*.fs, for compare_sega.py.
 
 The Z80 knows only the instructions that compare_sega.py puts in its programs; its code comes from the model of
 the ZX Spectrum in ForthSigma (emu/zx/tests/zx_model.py), without the wait states; test_model.py checks it against
@@ -7,6 +7,10 @@ the public data of SingleStepTests/z80. Everything else is worked out dot by dot
   are at T-state 228 * L + 32. F is set at T-state 43776. A port is read or written 2 T-states into its I/O cycle.
 - The INT line is low while F is set and R1 bit 5 is set; the CPU looks at it at the end of each instruction,
   except just after EI. The NMI (the pause button) is taken at the end of the first instruction after it.
+- The Mark III (kind 2): every line L (0-261) has its event at T-state 228 * L + 32, taken one after the other
+  before anything later happens: lines 0-191 are drawn (line 0 first takes R9), lines 0-192 count the line
+  counter down (from 0 it becomes R10 and the line interrupt is pending), lines 193-261 load it with R10, line
+  193 sets the frame flag. INT is low while (frame flag and R1 bit 5) or (pending and R0 bit 4).
 """
 
 FRAME, LINE, F_T = 262 * 228, 228, 192 * 228
@@ -19,10 +23,14 @@ def parity(v): return bin(v).count('1') % 2 == 0
 def sz53(v): return (v & 0xA8) | (0x40 if v == 0 else 0)
 
 
+LEGACY = (0x00, 0x00, 0x08, 0x0C, 0x10, 0x30, 0x01, 0x3C, 0x02, 0x03, 0x05, 0x0F, 0x04, 0x33, 0x15, 0x3F)
+
+
 class Machine:
-    def __init__(self, cart, sc=False):
-        self.sc = sc; self.cart = bytes(cart) + bytes([255]) * (49152 - len(cart))
-        self.ram = bytearray(2048 if sc else 1024)
+    def __init__(self, cart, kind=0):
+        kind = int(kind); self.kind = kind; self.sc = kind == 1; self.sms = kind == 2
+        self.cart = bytes(cart) + bytes([255]) * (49152 - len(cart))
+        self.ram = bytearray(8192 if self.sms else 2048 if self.sc else 1024)
         self.t = 0; self.frames = 0
         self.a = self.f = 0xFF; self.b = self.c = self.d = self.e = self.h = self.l = 0
         self.ix = self.iy = 0; self.sp = 0xFFFF; self.pc = 0; self.i = 0; self.r = 0; self.wz = 0
@@ -31,9 +39,11 @@ class Machine:
         self.pad_a = 255; self.pad_b = 15; self.keys = [0xFFF] * 7
         self.latch_a = self.latch_b = self.port_c = 0; self.ppi_in = {'a': True, 'b': True, 'ch': True, 'cl': True}
         self.loops = 0; self.loop_pc = None   # compare_sega.py: how often the program went round
-        self.vram = bytearray(16384); self.regs = [0] * 8; self.addr = 0; self.latch = False; self.low = 0
+        self.vram = bytearray(16384); self.regs = [0] * 16; self.addr = 0; self.latch = False; self.low = 0
         self.buffer = 0; self.status = 0; self.f_at = F_T; self.drawn = 0
         self.picture = bytearray(256 * 192)
+        self.cram = bytearray(32); self.code = 0; self.lc = 0; self.pending = False; self.vs = 0; self.flag = False; self.flag_at = 0
+        self.event = 0; self.io = 0xFF; self.memctl = 0; self.h_latch = 0; self.reset = 0
         self.reads = []
         self.trace = None; self.port_value = None   # test_model.py
 
@@ -102,6 +112,7 @@ class Machine:
     def row(self): return self.port_c & 7
 
     def port_read(self, p, at):
+        if self.sms: return self.sms_read(p, at)
         if p < 0x80: return 255
         if p < 0xC0: return self.vdp_status(at) if p & 1 else self.vdp_data()
         if self.sc:     # the 8255
@@ -113,6 +124,7 @@ class Machine:
         return (self.pad_b & 15) | 0xF0 if p & 1 else self.pad_a
 
     def port_write(self, p, v, at):
+        if self.sms: self.sms_write(p, v, at); return
         if p < 0x80: return                      # the PSG at $40-$7F: not in this model
         if p < 0xC0:
             if p & 1: self.vdp_control(v, at)
@@ -130,12 +142,56 @@ class Machine:
                 bit = 1 << (v >> 1 & 7)
                 self.port_c = self.port_c | bit if v & 1 else self.port_c & ~bit
 
-    # ---- the VDP
-    def f_set(self, at): return at >= self.f_at
+    # ---- the ports of the Mark III
+    def th(self):
+        a = 1 if self.io & 2 else self.io >> 5 & 1
+        b = 1 if self.io & 8 else self.io >> 7 & 1
+        return a, b
 
-    def int_line(self): return self.regs[1] & 0x20 and self.f_set(self.t)
+    def sms_read(self, p, at):
+        p &= 255
+        if p < 0x40: return 255
+        if p < 0x80:
+            if p & 1: return self.h_latch
+            line = (at - 32) // LINE % 262
+            return line if line <= 0xDA else line - 6
+        if p < 0xC0: return self.vdp_status(at) if p & 1 else self.vdp_data()
+        if p & 1:
+            v = self.pad_b & 15
+            if not self.io & 4: v = v & ~8 | (8 if self.io & 0x40 else 0)
+            a, b = self.th()
+            return v | (0 if self.reset else 16) | 32 | a << 6 | b << 7
+        v = self.pad_a
+        if not self.io & 1: v = v & ~32 | (32 if self.io & 0x10 else 0)
+        return v
+
+    def sms_write(self, p, v, at):
+        p &= 255
+        if p < 0x40:
+            if p & 1:
+                before = self.th(); self.io = v
+                if self.th() != before:
+                    dot = (at - 32) % LINE * 3 // 2; h = dot // 2
+                    self.h_latch = h if h <= 0x93 else h - 0x94 + 0xE9
+            else: self.memctl = v
+        elif p < 0x80: pass
+        elif p < 0xC0:
+            if p & 1: self.vdp_control(v, at)
+            else: self.vdp_write(v, at)
+
+    # ---- the VDP
+    def f_set(self, at): return self.flag if self.sms else at >= self.f_at
+
+    def int_line(self):
+        if self.sms:
+            self.events_to(self.t)
+            return bool(self.regs[1] & 0x20 and self.flag or self.regs[0] & 0x10 and self.pending)
+        return self.regs[1] & 0x20 and self.f_set(self.t)
 
     def vdp_status(self, at):
+        if self.sms:
+            self.events_to(at); v = (0x80 if self.flag else 0) | self.status
+            self.flag = False; self.pending = False; self.latch = False; self.status &= 0x1F; return v
         self.draw_to(at); v = (0x80 if self.f_set(at) else 0) | self.status; self.latch = False
         if self.f_set(at): self.f_at = F_T if at < F_T else F_T + FRAME
         self.status &= 0x1F; return v
@@ -144,19 +200,92 @@ class Machine:
         self.latch = False; v = self.buffer; self.buffer = self.vram[self.addr]; self.addr = (self.addr + 1) & 0x3FFF; return v
 
     def vdp_write(self, v, at):
-        self.latch = False; self.draw_to(at); self.vram[self.addr] = v; self.buffer = v; self.addr = (self.addr + 1) & 0x3FFF
+        self.latch = False; self.draw_to(at)
+        if self.sms and self.code == 3: self.cram[self.addr & 31] = v
+        else: self.vram[self.addr] = v
+        self.buffer = v; self.addr = (self.addr + 1) & 0x3FFF
 
     def vdp_control(self, v, at):
         if not self.latch:
             self.low = v; self.addr = (self.addr & 0x3F00) | v; self.latch = True; return
         self.latch = False
+        if self.sms:
+            self.addr = (v & 0x3F) << 8 | self.low; self.code = v >> 6
+            if self.code == 0: self.buffer = self.vram[self.addr]; self.addr = (self.addr + 1) & 0x3FFF
+            elif self.code == 2:
+                self.draw_to(at)
+                if v & 15 < 11: self.regs[v & 15] = self.low
+            return
         if v & 0x80: self.draw_to(at); self.regs[v & 7] = self.low; return
         self.addr = (v & 0x3F) << 8 | self.low
         if not v & 0x40: self.buffer = self.vram[self.addr]; self.addr = (self.addr + 1) & 0x3FFF
 
     def draw_to(self, at):
+        if self.sms: self.events_to(at); return
         while self.drawn < 192 and self.drawn * LINE + 32 <= at:
             self.draw_line(self.drawn); self.drawn += 1
+
+    def events_to(self, at):
+        while self.event < 262 and self.event * LINE + 32 <= at:
+            n = self.event
+            if n < 192:
+                if n == 0: self.vs = self.regs[9]
+                r = self.regs
+                if r[0] & 4 and not r[1] & 0x10: self.mode4_line(n)
+                else:
+                    self.draw_line(n)
+                    for x in range(256): self.picture[n * 256 + x] = LEGACY[self.picture[n * 256 + x]]
+            if n <= 192:
+                if self.lc == 0: self.lc = self.regs[10]; self.pending = True
+                else: self.lc -= 1
+            else: self.lc = self.regs[10]
+            if n == 193 and not self.flag: self.flag = True; self.flag_at = n * LINE + 32
+            self.event += 1
+
+    def mode4_line(self, line):
+        r = self.regs; vram = self.vram; back = 16 + (r[7] & 15)
+        colour = [back] * 256; front = [False] * 256
+        if r[1] & 0x40:
+            hs = 0 if r[0] & 0x40 and line < 16 else r[8]
+            for x in range(256):
+                if x < hs % 8: continue
+                column = (x - hs % 8) // 8          # the column drawn, 0-31
+                y = line if r[0] & 0x80 and column >= 24 else (line + self.vs) % 224
+                bx = (x - hs) % 256
+                row = y // 8 if r[2] & 1 else y // 8 % 16
+                at = (r[2] >> 1 & 7) * 0x800 + row * 64 + bx // 8 * 2
+                word = vram[at] | vram[at + 1] << 8
+                fy = 7 - y % 8 if word & 0x400 else y % 8
+                fx = 7 - bx % 8 if word & 0x200 else bx % 8
+                base = (word & 511) * 32 + fy * 4
+                c = sum((vram[base + k] >> (7 - fx) & 1) << k for k in range(4))
+                colour[x] = c + (16 if word & 0x800 else 0)
+                front[x] = bool(word & 0x1000) and c != 0
+            sa = (r[5] >> 1 & 63) * 256; height = (16 if r[1] & 2 else 8) * (2 if r[1] & 1 else 1); on = []
+            for i in range(64):
+                y = vram[sa + i]
+                if y == 208: break
+                if 0 <= (line - y - 1) % 256 < height:
+                    if len(on) == 8: self.status |= 0x40; break
+                    on.append(i)
+            taken = set()
+            for k, i in enumerate(on):
+                row = (line - vram[sa + i] - 1) % 256 // (2 if r[1] & 1 else 1)
+                xa = sa + (128 if r[5] & 1 else 0) + 2 * i
+                x0 = vram[xa] - (8 if r[0] & 8 else 0); name = vram[xa + 1]
+                if r[1] & 2: name &= 0xFE
+                base = (0x2000 if r[6] & 4 else 0) + name * 32 + row * 4
+                wide = 2 if r[1] & 1 and k < 4 else 1
+                for d in range(8 * wide):
+                    c = sum((vram[base + j] >> (7 - d // wide) & 1) << j for j in range(4))
+                    x = x0 + d
+                    if c == 0 or not 0 <= x < 256: continue
+                    if x in taken: self.status |= 0x20; continue
+                    taken.add(x)
+                    if not front[x]: colour[x] = 16 + c
+            if r[0] & 0x20: colour[:8] = [back] * 8
+        else: colour = [back] * 256
+        self.picture[line * 256:line * 256 + 256] = bytes(self.cram[c] & 63 for c in colour)
 
     def draw_line(self, line):
         r = self.regs; vram = self.vram; bd = r[7] & 15; out = [bd] * 256
@@ -346,15 +475,16 @@ class Machine:
             self.after_ei = False
             if self.halted:
                 until = min(FRAME, self.nmi_at, self.f_at if self.iff1 and self.regs[1] & 0x20 else NEVER)
-                n = max(1, (until - self.t + 3) // 4); self.t += 4 * n; self.r = (self.r & 0x80) | ((self.r + n) & 0x7F)
+                n = 1 if self.sms else max(1, (until - self.t + 3) // 4); self.t += 4 * n; self.r = (self.r & 0x80) | ((self.r + n) & 0x7F)
                 continue
             if self.pc == self.loop_pc: self.loops += 1
             self.step()
-        self.draw_to(FRAME); self.drawn = 0
-        self.t -= FRAME; self.f_at -= FRAME; self.frames += 1
+        self.draw_to(FRAME); self.drawn = 0; self.event = 0
+        self.t -= FRAME; self.f_at -= FRAME; self.frames += 1; self.flag_at -= FRAME
         return bytes(self.picture)
 
     def state(self):
         mode = 0x80 | (16 if self.ppi_in['a'] else 0) | (2 if self.ppi_in['b'] else 0) | (8 if self.ppi_in['ch'] else 0) | (1 if self.ppi_in['cl'] else 0)
         return [self.pc, self.sp, self.a, self.f, self.get16('bc'), self.get16('de'), self.get16('hl'), self.ix, self.i, self.r, self.iff1, self.im, self.wz, self.t,
-                self.addr, -1 if self.latch else 0, self.buffer, self.status, self.f_at, self.port_c, self.latch_a, self.latch_b, mode, self.low]
+                self.addr, -1 if self.latch else 0, self.buffer, self.status, (self.flag_at if self.flag else 193 * LINE + 32) if self.sms else self.f_at, self.port_c, self.latch_a, self.latch_b, mode, self.low,
+                self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl]
