@@ -1,6 +1,6 @@
 # Sega SG-1000, SC-3000 and Mark III (work in progress)
 
-Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done so far: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG); stage 4, the cartridges and loading games. The window comes in stage 5.
+Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done so far: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG); stage 4, the cartridges and loading games; stage 5, playing in a window. Stage 6 (public tests, speed, the last docs) is next.
 
 ## The machine
 
@@ -122,6 +122,62 @@ The SN76489 of the SG-1000 and the SC-3000, and the one in the VDP of the Mark I
   - The steps are at T-states 16, 32, 48, ... from power on, and a write comes after the steps at its T-state or before. Sample n is the mean of the steps whose T-state x 48000 / 3579545 is n, divided by 8: -12288 to 20479.
 - Not done: the slow fall of the output of a real chip (the page's "imperfect SN76489"), the Game Gear stereo.
 
+## Playing
+
+```
+sigma emu/sega/play.fs [--sg | --sc | --sms] game.sg
+```
+
+`emu/sega/play.fs` runs a game in a window with sound. The file is `.sg`, `.sc` or `.sms`, or a `.zip` with exactly one of them. The ending chooses the machine (`.sg` the SG-1000, `.sc` the SC-3000, `.sms` the Mark III / Master System); `--sg`, `--sc` and `--sms` choose it instead. An SG-1000 with the SK-1100 keyboard is the SC-3000 here (`--sc`). `INCLUDE emu/sega/play.fs` without an argument only loads the words: `ALSO SEGA S" game.sms" SEGA-PLAY`.
+
+| Key | |
+|---|---|
+| Arrows | Pad 1: the directions. On the SC-3000 they are also the cursor keys |
+| Z, X | Pad 1: buttons 1 and 2 (not on the SC-3000, where they are letters) |
+| Enter, F3 | The pause button (the NMI). On the SC-3000 only F3: its RESET key |
+| F4 | The reset button of the Master System, while held (Mark III only) |
+| F2 | Stop and go on |
+| F5 | Power on again (the cartridge and its RAM stay) |
+| Esc, the close button | Quit |
+
+- Gamepads: the first is pad 1 (with the keys), the second pad 2. On a pad of the standard layout, button 1 is the lower or the left button (south, west), button 2 the right or the upper one (east, north), and start is the pause button. On other pads button 1 is button 0 or 3, button 2 is 1 or 2, and start 9 or 11. The stick, the cross and the hat all give the directions; both sides at once count as neither.
+- Speed: the sound sets it, as in the ZX Spectrum player of ForthSigma. A picture is 59736 T-states of 3579545 Hz (16688 us, 59.92 a second), with about 801 samples of 48 kHz. After each picture the player waits while the stream holds more than 2400 samples (50 ms), at most 34 ms. Without a sound device it keeps to the clock. A slow computer shows at least every third picture.
+- The cartridge RAM of the Mark III goes to game.sav every 300 pictures when it has changed, before F5, and at the end.
+- Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
+
+### The SC-3000 keyboard
+
+From Charles MacDonald's "Sega SC-3000H hardware notes" (section 5). Each key of the PC is read where it is, so the keys of the SC-3000 are where they are on a Japanese keyboard; on a US keyboard the signs are on the keys in the same places. In a terminal, which gives only characters, the letters, digits, signs, Enter, Backspace, Home, Insert, Delete, End and the arrows count.
+
+| Row | Port A bits 0-7 | Port B bits 0-3 |
+|---|---|---|
+| 0 | 1 Q A Z ENG DIER'S , K I | 8 |
+| 1 | 2 W S X SPACE . L O | 9 |
+| 2 | 3 E D C HOME CLR / ; P | 0 |
+| 3 | 4 R F V INS DEL π : @ | - |
+| 4 | 5 T G B (none) ↓ ] [ | ^ |
+| 5 | 6 Y H N (none) ← CR (none) | ¥, (none), (none), FUNC |
+| 6 | 7 U J M (none) → ↑ (none) | BREAK, GRAPH, CTRL, SHIFT |
+
+| SC-3000 | PC |
+|---|---|
+| 1-0, A-Z | the same keys |
+| - ^ ¥ | the three keys after 0 on a Japanese keyboard (- and = on a US keyboard); ¥ also the key left of 1 |
+| @ [ | the two keys after P |
+| ; : ] | the three keys after L (; ' and \ on a US keyboard, which has \ above Enter) |
+| , . / π | the four keys after M (π is the key with \ and ろ on a Japanese keyboard) |
+| CR, SPACE | Enter, the space bar |
+| INS DEL | Backspace, Insert, Delete |
+| HOME CLR | Home |
+| BREAK | End, Pause |
+| SHIFT, CTRL | Shift, Ctrl |
+| GRAPH | left Alt |
+| ENG DIER'S | right Alt, katakana/hiragana |
+| FUNC | Tab |
+| ↑ ↓ ← → | the arrows |
+
+The RESET key of the SC-3000 is not in the matrix: it is the NMI, F3 here.
+
 ## Tests
 
 From the repository root, with `sigma` of ForthSigma 0.15.1 or later:
@@ -139,6 +195,9 @@ From the repository root, with `sigma` of ForthSigma 0.15.1 or later:
 - Speed, i7 without a window, with the sound: about 4.7 ms a picture in Graphics II and 8.2 ms in mode 4 with sprites (a real picture is 16.7 ms). The PSG alone takes about 1.9 ms.
 - `python3 emu/sega/tests/test_cart.py SIGMA` makes game files and ZIP files and checks the loading, the sizes, the header, the endings, the mapper on a loaded game, the RAM at $8000, game.sav, and that a failed load leaves the game before: 21 checks, 0 wrong.
 - Seed 9 with 24 programs of 130 pictures (over 2 seconds, past the point where the count of samples is brought back each second): 0 different.
+- `sigma emu/sega/tests/run-play.fs` runs the player with a scripted clock, keyboard, window, gamepads and sound device, without a window: every key of the SC-3000 in a window, and the characters of the signs, some letters and digits and the other keys in a terminal, the pads from the keys and from gamepads of both layouts, the files (.sg, .sc, .sms, ZIP, game.sav at the end), the speed with sound devices a little slow or fast, late or missing, a slow computer and a clock set back, the buttons (pause on each machine, start held, stop, F5, F4), the end and the command line. 200 checks, 0 failures.
+- `sigma emu/sega/tests/try.fs [--sg | --sc | --sms] FILE [pictures [picture.ppm]]` runs a game without a window or sound device, holds button 1 now and then from picture 300, prints the PC, the dots changed and the samples every 250 pictures, and can write the last picture.
+- Stage 5: 75 games (25 SG-1000, 50 Mark III; not part of this repository) ran 1500 pictures each with `try.fs`, and their last pictures were looked at. All 25 SG-1000 games and 41 of the Mark III games show their title or play. The others: 4 Korean multi-game cartridges with other mappers (one of 4 MiB is too large), Super Boy III (Korea, a black screen, not looked into), a Sonic image of a BIOS (BIOS not done), and 3 European games that stop on an NTSC machine: Ace of Aces, Back to the Future Part III (it ends in `JR $`) and Shadow Dancer (PAL is not done).
 - Stage 4: a codex review found four points, all fixed. A game whose save could not be read had already replaced the game before; now everything is checked and read first. `SAVE-STORE` could write over a save of another size that appeared while the game ran. `test_cart.py` did not look at the exit code of sigma. The docs did not say that the shift acts on all three slots, nor that the modulo by the number of banks is a choice.
 - Stage 3: a codex review found one point, fixed: after about 621 days the time of the next sample overflowed 64 bits. The count now goes back by 48000 each second.
 - Stage 2: a codex review found two points. The order of the bits of $3F in the docs was wrong, and is fixed. It also said that M1 does not change mode 4 on the 315-5124; the table of section 6 says it does ("Invalid text mode" in the SMS VDP column), so that is kept.
