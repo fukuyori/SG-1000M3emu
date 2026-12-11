@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Run short programs made at random in emu/sega/sega.fs and in sega_model.py; compare after every picture: all dots,
+every value that IN read, the registers, the T-state, the address, latch, read-ahead byte, status and time of F of
+the VDP and the state of the 8255; and at the end the RAM, the VRAM and the VDP registers.
+From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]
+The programs set the VDP registers (all modes, sprites of all sizes, the interrupt on and off), set the address
+for writing and reading, fill the VRAM, write sprite tables, read the data and the status, wait for F, write half a pair,
+read the pads and on the SC-3000 the keyboard and the 8255 (its directions and latches too), write the PSG, wait in loops and in HALT, and use
+the stack and the RAM, with interrupts in IM 1 and the pause button (NMI). Half of them run on the SC-3000."""
+import random, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from sega_model import Machine
+
+# $0038: count in $C000, read the status (usually), EI, RET.  $0066: count in $C001, RETN.
+IRQ = bytes((0xF5, 0x3A, 0x00, 0xC0, 0x3C, 0x32, 0x00, 0xC0, 0xDB, 0xBF, 0xF1, 0xFB, 0xC9))
+IRQ_NO_READ = bytes((0xF5, 0x3A, 0x00, 0xC0, 0x3C, 0x32, 0x00, 0xC0, 0x00, 0x00, 0xF1, 0xFB, 0xC9))
+NMI = bytes((0xF5, 0x3A, 0x01, 0xC0, 0x3C, 0x32, 0x01, 0xC0, 0xF1, 0xED, 0x45))
+TABLE = 0x8000     # 4 KiB of data for the VRAM: sprite tables and bytes at random
+
+
+def image(rnd):
+    cart = bytearray(rnd.randbytes(49152)); start = 0x0100
+    cart[0:3] = bytes((0xC3, start & 255, start >> 8))
+    cart[0x38:0x38 + len(IRQ)] = IRQ if rnd.random() < .9 else IRQ_NO_READ
+    cart[0x66:0x66 + len(NMI)] = NMI
+    for k in range(32):      # sprite tables: Y mostly on the screen, now and then 208
+        y = rnd.choice((rnd.randrange(0, 200), rnd.randrange(256), 208 if rnd.random() < .03 else rnd.randrange(240, 256)))
+        cart[TABLE + 4 * k:TABLE + 4 * k + 4] = bytes((y, rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)))
+    code = bytearray(); e = code.extend; b = lambda: rnd.randrange(256); w = lambda n: (n & 255, n >> 8)
+    regs = [0] * 8
+
+    def reg(r, v): regs[r] = v; e((0x3E, v, 0xD3, 0xBF, 0x3E, 0x80 | r, 0xD3, 0xBF))
+
+    def address(a, write=True): e((0x3E, a & 255, 0xD3, 0xBF, 0x3E, (a >> 8 & 0x3F) | (0x40 if write else 0), 0xD3, 0xBF))
+
+    def mode():
+        m = rnd.choice(('g1', 'g1', 'g2', 'g2', 'mc', 'text', 'other'))
+        r1 = (0x40 if rnd.random() < .9 else 0) | (0x20 if rnd.random() < .7 else 0) | rnd.randrange(4)
+        r0 = 0
+        if m == 'g2': r0 = 2
+        elif m == 'mc': r1 |= 8
+        elif m == 'text': r1 |= 0x10
+        elif m == 'other': r0 = rnd.choice((0, 2)); r1 |= rnd.choice((0x18, 0x10, 0x08)); r0 |= rnd.choice((0, 1))
+        reg(0, r0 | (b() & 0xFC if rnd.random() < .1 else 0)); reg(1, r1 | (0x80 if rnd.random() < .5 else 0))
+
+    def fill(at, count):      # count * 256 bytes from the cartridge, added up
+        address(at); e((0x21,) + w(rnd.randrange(0, 0xB000)) + (0x0E, count, 0x06, 0x00, 0x86, 0xD3, 0xBE, 0x23, 0x10, 0xFA, 0x0D, 0x20, 0xF5))
+
+    e((0x31,) + w(rnd.choice((0xC3F0, 0xC380, 0xFFF0))) + (0xED, 0x56))
+    mode()
+    for r in range(2, 8): reg(r, b() if rnd.random() < .3 else rnd.choice((0x0E, 0xFF, 0x36, 0x07, 0x76, 0x03, 0xF1, 0x1F, 0x0F)) if r != 5 else rnd.choice((0x7E, 0x36, 0x76, b())))
+    fill(rnd.randrange(0, 0x4000), rnd.randrange(1, 9))
+    if rnd.random() < .7: e((0xFB,))
+    loop = start + len(code)
+    for _ in range(rnd.randrange(8, 50)):
+        r = rnd.random()
+        if r < .08: mode()
+        elif r < .16: k = rnd.randrange(2, 8); reg(k, b() if rnd.random() < .5 else rnd.choice((0x0E, 0x36, 0x7E, 0x07, 0xF1, 0x00, 0x04)))
+        elif r < .24:      # a sprite table where R5 points
+            address((regs[5] & 0x7F) * 128); n = rnd.choice((128, 64, 20))
+            e((0x21,) + w(TABLE + rnd.randrange(0, 64) * 4) + (0x06, n, 0x7E, 0xD3, 0xBE, 0x23, 0x10, 0xFA))
+        elif r < .30: fill(rnd.randrange(0, 0x4000), rnd.randrange(1, 4))
+        elif r < .38: address(b() << 8 | b()); e((0x3E, b(), 0x06, rnd.randrange(1, 40), 0xD3, 0xBE, 0x3C, 0x10, 0xFB))
+        elif r < .44: address(b() << 8 | b(), False); e((0xDB, 0xBE) * rnd.randrange(1, 4))
+        elif r < .50: e((0xDB, rnd.choice((0xBF, 0xBF, 0x81, 0xBD))))
+        elif r < .53: e((0x3E, b(), 0xD3, 0xBF))   # half a pair
+        elif r < .56: e((0xF3, 0xDB, 0xBF, 0xE6, 0x80, 0x28, 0xFA) + ((0xFB,) if rnd.random() < .5 else ()))   # wait for F
+        elif r < .60: e((0xDB, rnd.choice((0xDC, 0xDD, 0xDE, 0xDF, 0xC0, 0xC1, 0xFF, b()))))
+        elif r < .66: e((0x3E, rnd.choice((b() & 7, b(), 0x92, 0x92, 0x80 | b(), rnd.randrange(16))), 0xD3, rnd.choice((0xDE, 0xDF, 0xDF, 0xDE, 0xDC, 0xDD, 0xC2, b()))))
+        elif r < .70: e((0x3E, b(), 0xD3, rnd.choice((0x7F, 0x40, b()))))
+        elif r < .74: e((0x01, b(), b(), rnd.choice((0xED, 0xED)), rnd.choice((0x78, 0x79))))
+        elif r < .80: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
+        elif r < .84:      # HALT with the interrupt of the VDP on, so that it ends
+            if rnd.random() < .6: e((0xDB, 0xBF)); reg(1, regs[1] | 0x20); e((0xFB, 0x76))   # the read ends a half pair
+            else: e((0xF3, 0x00, 0xFB))
+        elif r < .88: e((0x3E, b(), 0x32) + w(rnd.randrange(0xC002, 0x10000)) + (0x3A,) + w(rnd.randrange(0xC000, 0x10000)))
+        elif r < .92:
+            e((rnd.choice((0xC5, 0xD5, 0xE5, 0xF5)),)); e((rnd.choice((0xC1, 0xD1, 0xE1, 0xF1)),))
+        elif r < .96: e((0xC6 | rnd.randrange(8) << 3, b()))
+        else: k = rnd.randrange(4); e((rnd.choice((0x20, 0x28, 0x30, 0x38)), k) + tuple(rnd.choice((0, 0x3C)) for _ in range(k)))
+    e((0xC3,) + w(loop))
+    assert start + len(code) < TABLE
+    cart[start:start + len(code)] = code
+    return bytes(cart), loop
+
+
+def inputs(rnd, sc):
+    pad_a = 255 & ~(1 << rnd.randrange(8)) if rnd.random() < .3 else 255
+    pad_b = 15 & ~(1 << rnd.randrange(4)) if rnd.random() < .3 else 15
+    rows = [0xFFF & ~(1 << rnd.randrange(12)) if sc and rnd.random() < .1 else 0xFFF for _ in range(7)]
+    return pad_a, pad_b, rows, rnd.random() < .1
+
+
+def run(job):
+    sigma, seed, count, pictures = job; bad = 0; text = []; rounds = 0
+    with tempfile.TemporaryDirectory() as d:
+        lines = []; plan = []
+        for n in range(count):
+            rnd = random.Random(seed * 100000 + n); cart, loop = image(rnd); sc = rnd.random() < .5
+            given = [inputs(rnd, sc) for _ in range(pictures)]
+            Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, sc, given, loop))
+            lines.append(f'S" {d}/{n}.bin" {-1 if sc else 0} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
+            lines += [f'{a} {b} {" ".join(map(str, rows))} {-1 if p else 0} GIVE STEP' for a, b, rows, p in given] + ['MEM OUT-CLOSE']
+        Path(d, 'run.fs').write_text('\n'.join(lines) + '\n')
+        r = subprocess.run([sigma, 'emu/sega/tests/replay.fs', '-e', f'INCLUDE {d}/run.fs', '-e', 'BYE'], capture_output=True, text=True)
+        out = [x for x in r.stdout.splitlines() if '=' in x or 'stopped' in x]
+        for n, (cart, sc, given, loop) in enumerate(plan):
+            m = Machine(cart, sc); m.loop_pc = loop
+            data = Path(d, f'{n}.out').read_bytes() if Path(d, f'{n}.out').exists() else b''
+            wrong = ''; at = 0
+            for f, (a, b, rows, p) in enumerate(given):
+                m.pad_a, m.pad_b, m.keys = a, b, rows; m.reads = []
+                if p: m.nmi_at = min(m.nmi_at, m.t)
+                try: picture = m.frame()
+                except ValueError as x: wrong = f'model: {x}'; break
+                line = out.pop(0) if out else 'nothing'
+                reads, _, state = line.partition('= ')
+                try: got = [int(v) for v in state.split()]; got_reads = [int(v) for v in reads.split()]
+                except ValueError: wrong = f'picture {f}: Forth printed {line[:100]!r}'; break
+                if got_reads != m.reads:
+                    k2 = next((i for i in range(min(len(got_reads or []), len(m.reads))) if got_reads[i] != m.reads[i]), 0)
+                    wrong = f'picture {f}: IN read {k2} of {len(m.reads)}: {(got_reads or [line])[k2:k2 + 6]} not {m.reads[k2:k2 + 6]}'
+                elif got != m.state(): wrong = f'picture {f}: state {got} not {m.state()}'
+                elif data[at:at + 49152] != picture:
+                    k2 = next(i for i in range(49152) if data[at + i] != picture[i]); wrong = f'picture {f}: dot {k2 % 256},{k2 // 256} is {data[at + k2]} not {picture[k2]}'
+                if wrong: break
+                at += 49152
+            if not wrong:
+                ram = data[at:at + 2048]; size = len(m.ram)
+                if ram[:size] != bytes(m.ram): wrong = 'RAM at the end'
+                elif data[at + 2048:at + 2048 + 16384] != bytes(m.vram): wrong = 'VRAM at the end'
+                elif list(data[at + 18432:at + 18440]) != m.regs: wrong = f'registers {list(data[at + 18432:at + 18440])} not {m.regs}'
+            if m.loops > 1: rounds += 1
+            if wrong:
+                bad += 1; text.append(f'seed {seed} program {n} ({"SC-3000" if sc else "SG-1000"}): {wrong}')
+                if r.stderr: text.append(r.stderr[-300:])
+                break    # the lines of the later programs no longer fit
+    return bad, text, rounds
+
+
+def main():
+    sigma = str(Path(sys.argv[1]).resolve()); programs = int(sys.argv[2]) if len(sys.argv) > 2 else 64
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1; pictures = int(sys.argv[4]) if len(sys.argv) > 4 else 6
+    per = 8; jobs = [(sigma, seed * 1000 + k, min(per, programs - k * per), pictures) for k in range((programs + per - 1) // per)]
+    bad = 0; rounds = 0
+    with ThreadPoolExecutor(8) as pool:
+        for b, text, k in pool.map(run, jobs):
+            bad += b; rounds += k
+            for t in text: print(t, flush=True)
+    print(f'{programs} programs of {pictures} pictures, {bad} different; {rounds} went round their loop more than once'); sys.exit(bad != 0)
+
+
+if __name__ == '__main__': main()
