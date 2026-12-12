@@ -1,6 +1,6 @@
 # Sega SG-1000, SC-3000 and Mark III (work in progress)
 
-Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done so far: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG); stage 4, the cartridges and loading games; stage 5, playing in a window. Stage 6 (public tests, speed, the last docs) is next.
+Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG); stage 4, the cartridges and loading games; stage 5, playing in a window; stage 6, public tests, PAL, speed and these docs.
 
 ## The machine
 
@@ -14,7 +14,7 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | `CHOOSE-KIND` | ( kind -- ) 0, 1 or 2 to choose the machine, -1 to go by the ending of the file |
 | `SAVE-STORE` | Write the cartridge RAM to game.sav when it has changed |
 | `MACHINE-START` | Power on with the cartridge in `CART` |
-| `FRAME` | Run one picture: 262 lines of 228 T-states (59736) |
+| `FRAME` | Run one picture: 262 lines of 228 T-states (59736); PAL 313 (71364) |
 | `SAMPLES`, `SAMPLE#` | The sound of the picture: `SAMPLE#` samples of 16 bits, 48000 a second |
 | `PIXELS` | The picture: 256 x 192 bytes. TMS9918A: colours 0-15 (0 black); Mark III: 6-bit colours, bits 5-4 blue, 3-2 green, 1-0 red |
 | `PAD-A`, `PAD-B` | The pads as ports $DC and $DD read them, 0 when pressed |
@@ -31,7 +31,9 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
   - $80-$BF are the VDP. $C0-$FF read $DC or $DD and write nothing.
   - $DC is as on the SG-1000. $DD bits 0-3 are as on the SG-1000; bit 4 is the reset button, bit 5 reads 1, and bits 6 and 7 are the TH pins of pads 1 and 2.
   - $3F bits 0-3 make TR and TH of pad 1 and TR and TH of pad 2 inputs (1) or outputs; bits 4-7 are the levels of the outputs, in the order TR 1, TH 1, TR 2, TH 2. A pin that is an output reads its level, and a TH that is an input reads 1. At power on $3F is $FF.
-  - When a TH changes, $7F keeps the H counter of that moment (0 at power on).
+  - When a TH goes from 0 to 1, $7F keeps the H counter of that moment (0 at power on). Only this edge (FluBBa's SMS VDP Test; at first both edges were taken).
+- At power on the Mark III has SP = $DFF0, as the BIOS (v1.3) of the Master System leaves it when it starts the cartridge (Maxim's disassembly of it, "smsbioses"; the BIOS itself is not run). Some European games call a subroutine before they set SP: with the $FFFF of a Z80 after power on, the return address lands in the mapper at $FFFD, and the game loses its bank 0 (Shadow Dancer, Ace of Aces).
+- PAL: `PAL?` (or `--pal`) makes any of the three machines a PAL one at the next power on: 313 lines of 228 T-states at 3546893 Hz, 50 pictures a second. The screen, the frame flag and the line counter are as in NTSC; lines 193-312 load the line counter. The V counter goes 0-242, then 186-255.
 
 ## The TMS9918A
 
@@ -83,27 +85,29 @@ From Charles MacDonald's "Sega Master System VDP documentation" (2002) and the S
   - R9 moves it up and wraps at 224. Line 0 takes R9, so a change in the middle of a picture shows in the next one. R0 bit 7 keeps the columns drawn 24-31 from moving up.
   - R0 bit 5 shows the backdrop in dots 0-7. The backdrop is colour 16 + R7.
   - R2 bit 0 clear takes bit 4 of the row as 0, as on the 315-5124.
-- Sprites: 64, at most 8 on a line. A 9th sets status bit 6. Y = 208 ends the list, and Y + 1 is the first line.
-  - Sizes 8 x 8 and 8 x 16, and twice as large. On the 315-5124 only the first 4 on a line are wider; all of them are taller.
+- Sprites: 64, at most 8 on a line. A 9th sets status bit 6. Y = 208 ends the list, and Y + 1 is the first line. With the display off (R1 bit 6) the sprites of lines 0-191 are still looked at, and a 9th still sets bit 6 (below the screen it does not, as with the display on).
+  - Sizes 8 x 8 and 8 x 16, and twice as large. On the 315-5124, of the N sprites on a line only the first N - 4 are wider (none when there are 4 or fewer); all of them are taller. SMS Test Suite tells the chip by this.
   - R0 bit 3 moves them 8 dots left. They do not wrap at the sides.
   - The first sprite on the line is in front. Two opaque dots at the same place on the screen set status bit 5.
+  - In the lines below the screen (192 to the end) with the display on, the sprites are looked at for the line the V counter gives, and their collisions set bit 5 (FluBBa's SMS VDP Test: the Master System does this). They are not drawn, and a 9th does not set bit 6.
+  - Bit 6 is set at the T-state of the event of its line. Bit 5 is set 24 T-states after it, and 2/3 of a T-state later for each dot from the left of the screen to the dot of the collision. A status read before that time does not see the bit and does not clear it; a read clears the collisions due by then, and a later one of the same line sets bit 5 again.
   - R5 bit 0 clear takes the X and the pattern from SA + 2n.
 - Interrupts:
   - The frame flag (status bit 7) is set at line 193 ($C1).
-  - Lines 0-192 count the line counter down. From 0 it becomes R10 and the line interrupt is pending. Lines 193-261 load it with R10.
+  - Lines 0-192 count the line counter down. From 0 it becomes R10 and the line interrupt is pending. Lines 193-261 (PAL 193-312) load it with R10.
   - Reading the status clears bits 7-5 and the pending line interrupt.
-  - INT is active while (bit 7 and R1 bit 5) or (pending and R0 bit 4).
-- Counters: $7E gives the line, 0-218 and then 213-255. $7F gives what was kept when TH changed: dot / 2 from the first dot of the screen, $00-$93 and then $E9-$FF.
+  - INT is active from 2 T-states after the frame flag is set while the flag and R1 bit 5 are set, and from 3 T-states after the line interrupt became pending while it is pending and R0 bit 4 is set (`FRAME-LATE`, `LINE-LATE`). The flag itself reads as set at once, so a status read in those 2 T-states clears it, and that picture's frame interrupt never comes.
+- Counters: $7E gives the line, 0-218 and then 213-255 (PAL: 0-242, then 186-255). $7F gives the H counter kept when a TH went from 0 to 1. It is 0 at T-state 48 of a line and goes 3 steps in 4 T-states: n T-states later it is (3n + 2) / 4 rounded down, $00-$93 and then $E9-$FF.
 - Times: as on the TMS9918A, every event of line L happens at T-state 228 x L + 32. That covers the drawing with the registers of that moment, the line counter and the frame flag. The document gives no times inside a line.
 - Chosen where the documents say nothing, or do not agree:
   - The times above.
   - The frame flag at line 193: the table of section 12 gives $C1, section 4 "the first line after" the screen.
-  - The order of the H counter: the document's table does not fit 342 dots.
+  - The times of the H counter, of the interrupts and of status bits 5 and 6 inside a line: none of the documents gives them. They were chosen so that all 60 tests of FluBBa's "SMS VDP Test" pass. For the H counter's T-state 48, the 2 and 3 T-states of the interrupts and the 24 of bit 5, the values next to them each fail a test. Bit 6 may come at the T-state of its line or earlier (1 later fails); the T-state of the line was taken.
   - Status bits 0-4 are left as they are; the document says they read garbage.
   - Collisions count only dots on the screen, including those under the left column blank.
   - Reads of $00-$3F give $FF, though the document calls them open bus.
   - A TR set as an output reads its level.
-- Not done: the colours from CRAM, repeated tiles and scroll of the invalid text mode; the masks of R3, R4 and R6 bits 0-1; 224 and 240 lines; sprite #0 in the dots left by R8; the zoom of the later chips.
+- Not done: the colours from CRAM, repeated tiles and scroll of the invalid text mode; the masks of R3, R4 and R6 bits 0-1; 224 and 240 lines; sprite #0 in the dots left by R8; the zoom of the later chips; the BIOS, port $3E and the byte the BIOS leaves at $C000.
 
 ## The PSG
 
@@ -119,16 +123,16 @@ The SN76489 of the SG-1000 and the SC-3000, and the one in the VDP of the Mark I
 - Chosen here, where the page leaves it open:
   - At power on the tones and the noise are 0 and the volumes 15. The page says this of the Sega VDP; it says the discrete chip may start at random.
   - A tone gives plus or minus its level (the page suggests -0.5/+0.5). The noise gives twice its level, or 0.
-  - The steps are at T-states 16, 32, 48, ... from power on, and a write comes after the steps at its T-state or before. Sample n is the mean of the steps whose T-state x 48000 / 3579545 is n, divided by 8: -12288 to 20479.
+  - The steps are at T-states 16, 32, 48, ... from power on, and a write comes after the steps at its T-state or before. Sample n is the mean of the steps whose T-state x 48000 / 3579545 (PAL 3546893) is n, divided by 8: -12288 to 20479.
 - Not done: the slow fall of the output of a real chip (the page's "imperfect SN76489"), the Game Gear stereo.
 
 ## Playing
 
 ```
-sigma emu/sega/play.fs [--sg | --sc | --sms] game.sg
+sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] game.sg
 ```
 
-`emu/sega/play.fs` runs a game in a window with sound. The file is `.sg`, `.sc` or `.sms`, or a `.zip` with exactly one of them. The ending chooses the machine (`.sg` the SG-1000, `.sc` the SC-3000, `.sms` the Mark III / Master System); `--sg`, `--sc` and `--sms` choose it instead. An SG-1000 with the SK-1100 keyboard is the SC-3000 here (`--sc`). `INCLUDE emu/sega/play.fs` without an argument only loads the words: `ALSO SEGA S" game.sms" SEGA-PLAY`.
+`emu/sega/play.fs` runs a game in a window with sound. The file is `.sg`, `.sc` or `.sms`, or a `.zip` with exactly one of them. The ending chooses the machine (`.sg` the SG-1000, `.sc` the SC-3000, `.sms` the Mark III / Master System); `--sg`, `--sc` and `--sms` choose it instead. `--pal` makes it a PAL machine (50 pictures a second), for European games that need one, such as Back to the Future Part III. An SG-1000 with the SK-1100 keyboard is the SC-3000 here (`--sc`). `INCLUDE emu/sega/play.fs` without an argument only loads the words: `ALSO SEGA S" game.sms" SEGA-PLAY`.
 
 | Key | |
 |---|---|
@@ -141,7 +145,7 @@ sigma emu/sega/play.fs [--sg | --sc | --sms] game.sg
 | Esc, the close button | Quit |
 
 - Gamepads: the first is pad 1 (with the keys), the second pad 2. On a pad of the standard layout, button 1 is the lower or the left button (south, west), button 2 the right or the upper one (east, north), and start is the pause button. On other pads button 1 is button 0 or 3, button 2 is 1 or 2, and start 9 or 11. The stick, the cross and the hat all give the directions; both sides at once count as neither.
-- Speed: the sound sets it, as in the ZX Spectrum player of ForthSigma. A picture is 59736 T-states of 3579545 Hz (16688 us, 59.92 a second), with about 801 samples of 48 kHz. After each picture the player waits while the stream holds more than 2400 samples (50 ms), at most 34 ms. Without a sound device it keeps to the clock. A slow computer shows at least every third picture.
+- Speed: the sound sets it, as in the ZX Spectrum player of ForthSigma. A picture is 59736 T-states of 3579545 Hz (16688 us, 59.92 a second), with about 801 samples of 48 kHz; in PAL 71364 T-states of 3546893 Hz (20120 us, 49.70 a second), about 966 samples. After each picture the player waits while the stream holds more than 2400 samples (50 ms), at most 34 ms. Without a sound device it keeps to the clock. A slow computer shows at least every third picture.
 - The cartridge RAM of the Mark III goes to game.sav every 300 pictures when it has changed, before F5, and at the end.
 - Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
 
@@ -183,20 +187,29 @@ The RESET key of the SC-3000 is not in the matrix: it is the NMI, F3 here.
 From the repository root, with `sigma` of ForthSigma 0.15.1 or later:
 
 - `python3 emu/sega/tests/test_model.py FOLDER` checks the Z80 of the model against SingleStepTests/z80 (MIT License, `ebe1875`; not part of this repository): 269 instructions, 269,000 cases, 0 different.
-- `python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]` runs programs made at random in the Forth machine and in `sega_model.py`. The model is written apart and works dot by dot. After each picture the script compares every dot, every value IN read, every sound sample, the registers and the T-state, the state of the PSG, and the state of the VDP and the 8255: the address, latch, read-ahead byte, code, status, time of F, line counter and its pending interrupt, the R9 taken, ports $3E and $3F, the kept H counter, and the latches and directions of the 8255. At the end it compares the RAM, the VRAM, the VDP registers and the colour RAM.
-  - A third of the programs run on each machine.
+- `python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]` runs programs made at random in the Forth machine and in `sega_model.py`. The model is written apart and works dot by dot. After each picture the script compares every dot, every value IN read, every sound sample, the registers and the T-state, the state of the PSG, and the state of the VDP and the 8255: the address, latch, read-ahead byte, code, status, time of F, line counter and its pending interrupt, the R9 taken, ports $3E and $3F, the kept H counter, the times at which status bits 5 and 6 are due, and the latches and directions of the 8255. At the end it compares the RAM, the VRAM, the VDP registers and the colour RAM.
+  - A third of the programs run on each machine. A quarter of them are PAL machines (drawn apart, so the programs are the same as before).
   - On the SG-1000 and the SC-3000 the programs use all modes and sprite sizes, and the fifth sprite and collisions. They read the status and wait for F, use the read-ahead buffer and half pairs, read the pads, the keyboard and the 8255, and use HALT, IM 1 and the pause button.
   - On all three machines they write the PSG: tones (also 0 and 1), volumes, the noise in all its modes, and data bytes.
   - On the SG-1000 and the SC-3000 the cartridges are 16, 32 or 48 KiB, and the programs use the RAM at $8000.
   - On the Mark III the cartridges are 32 KiB to 512 KiB; the programs write the mapper (banks, the shift, the cartridge RAM) and read what it shows.
-  - On the Mark III they use mode 4 (and now and then the old modes) and the colour RAM. They set registers 0-10: scroll, the locks, the left column and the line counter. They write sprite tables of 64, and use the line and the frame interrupt, the V and H counters, port $3F with its TH and TR pins, port $3E, the pads and the reset button.
-  - Seeds 1 to 3 with 400 programs of 8 pictures, and seed 7 with 48 programs of 40 pictures: 0 different. In 1,165 of the 1,248 programs the CPU went round the whole program more than once; the rest still wait in a loop at the end (for F with the interrupt reading it, for example).
+  - On the Mark III they use mode 4 (and now and then the old modes) and the colour RAM. They set registers 0-10: scroll, the locks, the left column and the line counter. They write sprite tables of 64, and use the line and the frame interrupt, the V and H counters (also all through a wait), port $3F with its TH and TR pins, port $3E, the pads and the reset button.
+  - Seeds 1 to 3 with 400 programs of 8 pictures, seed 7 with 48 programs of 40 pictures and seed 9 with 24 programs of 130 pictures (over 2 seconds, past the point where the count of samples is brought back each second): 0 different. In 1,189 of the 1,272 programs the CPU went round the whole program more than once; the rest still wait in a loop at the end (for F with the interrupt reading it, for example).
   - 102 errors put in on purpose were all found: 25 in stage 1, 41 in stage 2, 16 in stage 3 and 20 in stage 4 (10 of them by `test_cart.py`). With 192 programs of 8 pictures 101 were found; the other one with 400. Two errors of stage 3 had at first been written so that they changed nothing, and were written again.
-- Speed, i7 without a window, with the sound: about 4.7 ms a picture in Graphics II and 8.2 ms in mode 4 with sprites (a real picture is 16.7 ms). The PSG alone takes about 1.9 ms.
+  - Stage 6: 17 more, each found by 150 programs of 8 pictures (2 to 17 of them different), and 0 different with none put in: the times of status bits 5 and 6, of the two interrupts and of the H counter, the sprites below the screen and with the display off, the TH edge, a read that did not clear bit 5, a read that also cleared the collisions still to come, the zoom of the 315-5124, the V counter in NTSC and in PAL, PAL left out, and SP at power on. The one of the PAL V counter was missed at first: the programs read the V counter too seldom in the last lines. Now a wait often reads it all through.
+- Speed, i7-8700K without a window, with the sound (`sigma emu/sega/bench/speed.fs [--sg | --sc | --sms] [--pal] FILE`, 600 pictures after 300): Zaxxon 5.0 ms a picture, Sega-Galaga 4.9, Elevator Action 4.9 (SG-1000); Alex Kidd in Miracle World 7.0, Fantasy Zone 7.3, OutRun 7.7, Golden Axe 7.9, Thunder Blade 8.2, Shadow Dancer (PAL) 8.0 (Mark III). A real picture is 16.7 ms (PAL 20.1). The PSG alone takes about 1.9 ms. The Ryzen and the M5 have not been timed yet.
 - `python3 emu/sega/tests/test_cart.py SIGMA` makes game files and ZIP files and checks the loading, the sizes, the header, the endings, the mapper on a loaded game, the RAM at $8000, game.sav, and that a failed load leaves the game before: 21 checks, 0 wrong.
-- Seed 9 with 24 programs of 130 pictures (over 2 seconds, past the point where the count of samples is brought back each second): 0 different.
-- `sigma emu/sega/tests/run-play.fs` runs the player with a scripted clock, keyboard, window, gamepads and sound device, without a window: every key of the SC-3000 in a window, and the characters of the signs, some letters and digits and the other keys in a terminal, the pads from the keys and from gamepads of both layouts, the files (.sg, .sc, .sms, ZIP, game.sav at the end), the speed with sound devices a little slow or fast, late or missing, a slow computer and a clock set back, the buttons (pause on each machine, start held, stop, F5, F4), the end and the command line. 200 checks, 0 failures.
-- `sigma emu/sega/tests/try.fs [--sg | --sc | --sms] FILE [pictures [picture.ppm]]` runs a game without a window or sound device, holds button 1 now and then from picture 300, prints the PC, the dots changed and the samples every 250 pictures, and can write the last picture.
+- `sigma emu/sega/tests/run-play.fs` runs the player with a scripted clock, keyboard, window, gamepads and sound device, without a window: every key of the SC-3000 in a window, and the characters of the signs, some letters and digits and the other keys in a terminal, the pads from the keys and from gamepads of both layouts, the files (.sg, .sc, .sms, ZIP, game.sav at the end), the speed with sound devices a little slow or fast, late or missing, a slow computer and a clock set back, the buttons (pause on each machine, start held, stop, F5, F4), the end and the command line (with `--pal`, and options given twice). 238 checks, 0 failures.
+- `sigma emu/sega/tests/try.fs [--sg | --sc | --sms] [--pal] FILE [pictures [picture.ppm]]` runs a game without a window or sound device, holds button 1 now and then from picture 300, prints the PC, the dots changed and the samples every 250 pictures, and can write the last picture.
+- `sigma emu/sega/tests/press.fs [--sg | --sc | --sms] [--pal] FILE PICTURES OUT.ppm [N:KEY ...]` runs a test program of others and presses its buttons: `N:KEY` holds KEY (u d l r 1 2 of pad 1, p the pause button, R the reset button) for 6 pictures from picture N. It writes the last picture.
+- Stage 6, the tests of others (public test programs, run on this computer only: none of them is part of this repository or goes with it):
+  - FluBBa's "SMS VDP Test": all 60 tests pass (data, misc, sprites), and the X scroll column is straight. At first 3 of the misc tests and 3 of the sprite tests failed; the H counter, the interrupts, the TH edge, the times of status bits 5 and 6 and the sprites below the screen were made as above.
+  - ZEXALL and ZEXDOC for the Master System (GPL-2.0): all tests OK, "Tests complete".
+  - sverx's "SMS Test Suite" 0.38: at first it took the machine for a Game Gear (VDP 315-5378), as all sprites were wide. With the zoom of the 315-5124 it says Mark III, 315-5124, NTSC, NMOS Z80.
+  - Charles MacDonald's "V counter test": the values go 0-$DA, then $D5-$FF, and in PAL 0-$F2, then $BA-$FF; the frame flag comes at $C1.
+  - Also shown, and looked right: the scroll, palette, pause and port tests and the cycle and background tests of SMS Power, the SN76489 test ROM (MIT) on the SG-1000 and the Mark III, and nanochess's SG-1000 version of the 240p Test Suite (GPL-2.0+).
+- Stage 6, the 75 games again (1500 pictures each): the same as in stage 5, but for the 3 European games. Ace of Aces and Shadow Dancer now play also on an NTSC machine, by SP at power on; Back to the Future Part III plays with `--pal` and still stops on an NTSC machine. The others that did not work still do not.
+- Stage 6: a codex review found four points, all fixed. A status read cleared also the collisions of the same line still to come, so the next one never showed; the model did the same, and now keeps the times of all collisions, written apart from the Forth. `press.fs` took more than 64 `N:KEY` and wrote past its table. The docs gave NTSC numbers as if for all, and did not say that a 9th sprite with the display off counts only in the lines of the screen.
 - Stage 5: 75 games (25 SG-1000, 50 Mark III; not part of this repository) ran 1500 pictures each with `try.fs`, and their last pictures were looked at. All 25 SG-1000 games and 41 of the Mark III games show their title or play. The others: 4 Korean multi-game cartridges with other mappers (one of 4 MiB is too large), Super Boy III (Korea, a black screen, not looked into), a Sonic image of a BIOS (BIOS not done), and 3 European games that stop on an NTSC machine: Ace of Aces, Back to the Future Part III (it ends in `JR $`) and Shadow Dancer (PAL is not done).
 - Stage 4: a codex review found four points, all fixed. A game whose save could not be read had already replaced the game before; now everything is checked and read first. `SAVE-STORE` could write over a save of another size that appeared while the game ran. `test_cart.py` did not look at the exit code of sigma. The docs did not say that the shift acts on all three slots, nor that the modulo by the number of banks is a choice.
 - Stage 3: a codex review found one point, fixed: after about 621 days the time of the next sample overflowed 64 bits. The count now goes back by 48000 each second.

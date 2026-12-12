@@ -19,7 +19,7 @@
 \   (rounded down), divided by 8: -12288 to 20479. It is made at the first step of sample n + 1.
 \ PSG-NOW is called before each write, and at the end of a picture.
 
-3579545 CONSTANT CPU-HZ
+3579545 VALUE CPU-HZ \ 3546893 in PAL (sega.fs: PAL!)
 CREATE LEVELS 32767 , 26028 , 20675 , 16422 , 13045 , 10362 , 8231 , 6568 , 5193 , 4125 , 3277 , 2603 ,
  2067 , 1642 , 1304 , 0 ,
 CREATE TONES 3 CELLS ALLOT CREATE VOLUMES 4 CELLS ALLOT

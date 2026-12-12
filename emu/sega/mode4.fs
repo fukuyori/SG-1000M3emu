@@ -14,7 +14,7 @@
 \   shows in the next one). R0 bit 5: dots 0-7 are the backdrop. The backdrop is colour 16 + R7.
 \ - Sprites: 64. The Y of sprite n at SA + n, X and the pattern at SA + 128 + 2n, SA = (R5 bits 6-1) * $100; R5 bit
 \   0 clear: the X and pattern at SA + 2n. Patterns at (R6 bit 2) * $2000; R1 bit 1 8 x 16 (bit 0 of the pattern
-\   taken as 0), R1 bit 0 twice as large (on the 315-5124 only the first 4 on a line are wider; all are taller).
+\   taken as 0), R1 bit 0 twice as large (on the 315-5124, of N sprites on a line only the first N-4 are wider; all are taller).
 \   A sprite is on line L when (L - Y - 1) AND 255 < its height; Y = 208 ends the list. At most 8 on a line; a 9th
 \   sets bit 6 of the status. Two opaque dots of sprites at the same place on the screen set bit 5. R0 bit 3: X - 8.
 \   They do not wrap at the sides. A sprite dot is colour 16-31, drawn unless the background is in front there
@@ -46,46 +46,71 @@ $0101010101010101 CONSTANT ONES
   e 4096 AND 0= IF DROP 0 THEN FRONT 8 + fine + I 8 * + !
   e 2048 AND IF ONES 16 * OR THEN BG 8 + fine + I 8 * + ! LOOP ;
 CREATE ON8 8 CELLS ALLOT VARIABLE ON8# \ the sprites on the line
+VARIABLE COL-AT VARIABLE OVR-AT \ when the collision and the overflow bits of the status are set; NEVER: not to come
+VARIABLE COL-LINE \ the T-state of the last line with a collision, NEVER for none
+VARIABLE SPRITE-T \ the T-state of the line whose sprites are looked at
+VARIABLE BORDER? \ a line of the border: its sprites only collide
+VARIABLE UNSHOWN? \ the display is off: the sprites of a line only overflow
+24 CONSTANT COL-LATE 0 CONSTANT OVR-LATE \ T-states after the line (the collision: and after the dot, 3 dots in 2 T)
+: COL-TIME ( x -- t ) 2* 3 / COL-LINE @ + COL-LATE + ;
+CREATE COL-DOTS 256 ALLOT \ the dots of line COL-LINE where sprites collided: only its collisions can still be to come
+: COLLIDED ( x -- )
+ SPRITE-T @ COL-LINE @ <> IF COL-DOTS 256 ERASE SPRITE-T @ COL-LINE ! THEN
+ 1 OVER COL-DOTS + C! COL-TIME COL-AT @ MIN COL-AT ! ;
+: COL-NEXT ( t -- ) \ after a read at t: the first collision still to come, or NEVER
+ NEVER COL-AT ! COL-LINE @ NEVER = IF DROP EXIT THEN
+ 256 0 DO COL-DOTS I + C@ IF I COL-TIME 2DUP < IF COL-AT ! DROP UNLOOP EXIT THEN DROP THEN LOOP DROP ;
 : DOT4 ( x colour -- ) \ one dot of a sprite
  OVER 256 U< 0= IF 2DROP EXIT THEN
- OVER SEEN + DUP C@ IF DROP 2DROP VDP-STATUS @ 32 OR VDP-STATUS ! EXIT THEN 1 SWAP C!
+ OVER SEEN + DUP C@ IF 2DROP COLLIDED EXIT THEN 1 SWAP C!
  OVER FRONT 8 + + C@ IF 2DROP EXIT THEN 16 + SWAP BG 8 + + C! ;
 : SPRITES4 ( line -- )
  { line } 5 R@V 126 AND 7 LSHIFT { sa } 1 R@V 2 AND IF 16 ELSE 8 THEN 1 R@V 1 AND LSHIFT { height } 0 ON8# !
  64 0 DO sa I + VRAM + C@ DUP 208 = IF DROP LEAVE THEN
-  1+ line SWAP - 255 AND height < IF ON8# @ 8 = IF VDP-STATUS @ 64 OR VDP-STATUS ! LEAVE THEN
+  1+ line SWAP - 255 AND height < IF ON8# @ 8 = IF BORDER? @ 0= IF SPRITE-T @ OVR-LATE + OVR-AT @ MIN OVR-AT ! THEN LEAVE THEN
    I ON8 ON8# @ CELLS + ! 1 ON8# +! THEN LOOP
- ON8# @ 0= IF EXIT THEN SEEN 256 ERASE
+ ON8# @ 0= UNSHOWN? @ OR IF EXIT THEN SEEN 256 ERASE
  ON8# @ 0 DO ON8 I CELLS + @ { n }
   sa n + VRAM + C@ 1+ line SWAP - 255 AND 1 R@V 1 AND RSHIFT { row }
   5 R@V 1 AND 7 LSHIFT sa + n 2* + VRAM + { xa }
-  xa C@ 0 R@V 8 AND IF 8 - THEN { x } 1 R@V 1 AND I 4 < AND { wide }
+  xa C@ 0 R@V 8 AND IF 8 - THEN { x } 1 R@V 1 AND I ON8# @ 4 - < AND { wide }
   xa 1+ C@ 1 R@V 2 AND IF 254 AND THEN 5 LSHIFT row 2 LSHIFT + 6 R@V 4 AND 11 LSHIFT + VRAM + EXPAND PLANES DROP { c }
   8 0 DO c I 8 * RSHIFT 15 AND ?DUP IF { colour }
     wide IF x I 2* + DUP colour DOT4 1+ colour DOT4 ELSE x I + colour DOT4 THEN THEN LOOP
  LOOP ;
 : (MODE4-LINE) ( line -- )
- { line } 1 R@V 64 AND IF line BACKGROUND line SPRITES4 0 R@V 32 AND IF BG 8 + 8 BACKDROP4 FILL THEN
- ELSE BG 8 + 256 BACKDROP4 FILL THEN
+ { line } 1 R@V 64 AND IF line BACKGROUND line LINE-T * LINE-AT + SPRITE-T ! FALSE BORDER? ! line SPRITES4 0 R@V 32 AND IF BG 8 + 8 BACKDROP4 FILL THEN
+ ELSE line LINE-T * LINE-AT + SPRITE-T ! FALSE BORDER? ! TRUE UNSHOWN? ! line SPRITES4 FALSE UNSHOWN? !
+  BG 8 + 256 BACKDROP4 FILL THEN
  line 256 * PIXELS + BG 8 + 256 0 DO DUP I + C@ CRAM + C@ 63 AND 2 PICK I + C! LOOP 2DROP ;
 ' (MODE4-LINE) IS MODE4-LINE
 :NONAME ( -- ) 9 R@V VSCROLL ! ; IS VSCROLL-LATCH
 
 \ ---- The line counter
+: V-OF ( line -- v ) \ the V counter of a line: NTSC 0-218, then 213-255; PAL 0-242, then 186-255
+ LINES 262 = IF DUP 218 > IF 6 - THEN ELSE DUP 242 > IF 57 - THEN THEN ;
+: BORDER-SPRITES ( line -- ) \ the sprites on a line of the border, by the V counter: collisions (SMS VDP Test)
+ MODE4? 1 R@V 64 AND 0<> AND 0= IF DROP EXIT THEN
+ DUP LINE-T * LINE-AT + SPRITE-T ! TRUE BORDER? ! V-OF SPRITES4 FALSE BORDER? ! ;
 :NONAME ( t -- ) \ the events of the lines that start at or before t
- BEGIN LC-NEXT @ 262 < WHILE DUP LC-NEXT @ LINE-T * LINE-AT + < IF DROP EXIT THEN
+ BEGIN LC-NEXT @ LINES < WHILE DUP LC-NEXT @ LINE-T * LINE-AT + < IF DROP EXIT THEN
   LC-NEXT @ 193 < IF
    LC @ 0= IF 10 R@V LC ! LINE-PENDING @ NEVER = IF LC-NEXT @ LINE-T * LINE-AT + LINE-PENDING ! THEN
    ELSE -1 LC +! THEN
-  ELSE 10 R@V LC ! THEN 1 LC-NEXT +! REPEAT DROP ; IS LINES-NOW
+  ELSE 10 R@V LC ! THEN LC-NEXT @ 191 > IF LC-NEXT @ BORDER-SPRITES THEN 1 LC-NEXT +! REPEAT DROP ; IS LINES-NOW
 :NONAME ( -- t ) \ when the line interrupt is pending, or will be in this picture
  LINE-PENDING @ NEVER < IF LINE-PENDING @ EXIT THEN
  LC-NEXT @ DUP 193 < IF LC @ + DUP 193 < IF LINE-T * LINE-AT + EXIT THEN THEN DROP NEVER ; IS LINE-INT-AT
-:NONAME ( -- ) 0 LC-NEXT ! ; IS VDP-FRAME-HOOK
-: LC-POWER ( -- ) 0 LC ! 0 LC-NEXT ! 0 VSCROLL ! ;
+:NONAME ( t -- bits ) \ the bits that are due, which the read clears
+ { t } 0 COL-AT @ t > 0= IF 32 OR t COL-NEXT THEN OVR-AT @ t > 0= IF 64 OR NEVER OVR-AT ! THEN ; IS LATE-BITS
+:NONAME ( -- ) 0 LC-NEXT !
+ COL-AT @ NEVER < IF FRAME-T NEGATE COL-AT +! THEN OVR-AT @ NEVER < IF FRAME-T NEGATE OVR-AT +! THEN
+ COL-LINE @ NEVER < IF FRAME-T NEGATE COL-LINE +! THEN ; IS VDP-FRAME-HOOK
+: LC-POWER ( -- ) 0 LC ! 0 LC-NEXT ! 0 VSCROLL ! NEVER COL-AT ! NEVER OVR-AT ! NEVER COL-LINE ! ;
 
 \ ---- The counters: $7E and $7F
 : LINE-NOW ( t -- line ) FRAME-T + LINE-AT - LINE-T / LINES MOD ;
-: V-COUNTER ( t -- byte ) LINE-NOW DUP 218 > IF 6 - THEN ; \ 0-218, then 213-255
-: H-COUNTER ( t -- byte ) \ 342 dots a line, 2 a step, from the first dot of the screen: $00-$93, then $E9-$FF
- LINE-AT - LINE-T MOD 3 * 2/ 2/ DUP 147 > IF 85 + THEN ;
+: V-COUNTER ( t -- byte ) LINE-NOW V-OF ;
+48 CONSTANT H-ORIGIN \ the T-state of a line at which the H counter is 0
+: H-COUNTER ( t -- byte ) \ 3 steps in 4 T-states: $00-$93, then $E9-$FF
+ H-ORIGIN - LINE-T + LINE-T MOD 3 * 2 + 4 / DUP 147 > IF 85 + THEN ;

@@ -3,7 +3,7 @@
 The Z80 knows only the instructions that compare_sega.py puts in its programs; its code comes from the model of
 the ZX Spectrum in ForthSigma (emu/zx/tests/zx_model.py), without the wait states; test_model.py checks it against
 the public data of SingleStepTests/z80. Everything else is worked out dot by dot, as the files of emu/sega say:
-- 262 lines of 228 T-states. Line L of the screen (0-191) and its sprites show the VRAM and the registers as they
+- 262 lines of 228 T-states (PAL: 313, at 3546893 Hz). Line L of the screen (0-191) and its sprites show the VRAM and the registers as they
   are at T-state 228 * L + 32. F is set at T-state 43776. A port is read or written 2 T-states into its I/O cycle.
 - The INT line is low while F is set and R1 bit 5 is set; the CPU looks at it at the end of each instruction,
   except just after EI. The NMI (the pause button) is taken at the end of the first instruction after it.
@@ -33,15 +33,17 @@ LEGACY = (0x00, 0x00, 0x08, 0x0C, 0x10, 0x30, 0x01, 0x3C, 0x02, 0x03, 0x05, 0x0F
 
 
 class Machine:
-    def __init__(self, cart, kind=0):
+    def __init__(self, cart, kind=0, pal=False):
         kind = int(kind); self.kind = kind; self.sc = kind == 1; self.sms = kind == 2
+        self.pal = pal; self.lines = 313 if pal else 262; self.FRAME = self.lines * LINE; self.CPU = 3546893 if pal else CPU
         self.cart = bytes(cart) + bytes([255]) * max(0, 49152 - len(cart)); self.size = max(len(cart), 16384)
         self.cart_ram = bytearray(32768); self.ram_used = False
         self.ctl = [0, 0, 1, 2]; self.bank = [0, self.bank_of(1), self.bank_of(2)]
         self.ram = bytearray(8192 if self.sms else 2048 if self.sc else 1024)
         self.t = 0; self.frames = 0
         self.a = self.f = 0xFF; self.b = self.c = self.d = self.e = self.h = self.l = 0
-        self.ix = self.iy = 0; self.sp = 0xFFFF; self.pc = 0; self.i = 0; self.r = 0; self.wz = 0
+        self.ix = self.iy = 0; self.sp = 0xDFF0 if self.sms else 0xFFFF;   # the Mark III as after the BIOS of the Master System
+        self.pc = 0; self.i = 0; self.r = 0; self.wz = 0
         self.iff1 = self.iff2 = 0; self.im = 0; self.halted = False; self.after_ei = False
         self.nmi_at = NEVER
         self.pad_a = 255; self.pad_b = 15; self.keys = [0xFFF] * 7
@@ -50,7 +52,7 @@ class Machine:
         self.vram = bytearray(16384); self.regs = [0] * 16; self.addr = 0; self.latch = False; self.low = 0
         self.buffer = 0; self.status = 0; self.f_at = F_T; self.drawn = 0
         self.picture = bytearray(256 * 192)
-        self.cram = bytearray(32); self.code = 0; self.lc = 0; self.pending = False; self.vs = 0; self.flag = False; self.flag_at = 0
+        self.cram = bytearray(32); self.code = 0; self.lc = 0; self.pending = False; self.vs = 0; self.flag = False; self.flag_at = 0; self.pending_at = 0; self.col_at = NEVER; self.ovr_at = NEVER; self.collisions = []   # the times of all collisions not yet read
         self.base = 0; self.made = 0; self.psg_power()
         self.event = 0; self.io = 0xFF; self.memctl = 0; self.h_latch = 0; self.reset = 0
         self.reads = []
@@ -179,7 +181,7 @@ class Machine:
         self.next_tick = 16; self.sample_now = 0; self.acc = 0; self.nacc = 0; self.done = 0; self.samples = []
 
     def psg_tick(self):
-        n = self.next_tick * 48000 // CPU
+        n = self.next_tick * 48000 // self.CPU
         if n != self.sample_now:
             self.samples.append(self.acc // (self.nacc * 8)); self.done += 1; self.acc = self.nacc = 0; self.sample_now = n
         for i in range(4):
@@ -212,13 +214,16 @@ class Machine:
         b = 1 if self.io & 8 else self.io >> 7 & 1
         return a, b
 
+    def v_of(self, line):
+        """The V counter of a line: NTSC 0-218, then 213-255; PAL 0-242, then 186-255."""
+        return line if line <= (242 if self.pal else 218) else line - (57 if self.pal else 6)
+
     def sms_read(self, p, at):
         p &= 255
         if p < 0x40: return 255
         if p < 0x80:
             if p & 1: return self.h_latch
-            line = (at - 32) // LINE % 262
-            return line if line <= 0xDA else line - 6
+            return self.v_of((at - 32) // LINE % self.lines)
         if p < 0xC0: return self.vdp_status(at) if p & 1 else self.vdp_data()
         if p & 1:
             v = self.pad_b & 15
@@ -234,8 +239,8 @@ class Machine:
         if p < 0x40:
             if p & 1:
                 before = self.th(); self.io = v
-                if self.th() != before:
-                    dot = (at - 32) % LINE * 3 // 2; h = dot // 2
+                if any(n and not b for n, b in zip(self.th(), before)):   # a TH from 0 to 1
+                    h = ((at - 48) % LINE * 3 + 2) // 4        # 3 steps in 4 T-states, 0 at T-state 48 of the line
                     self.h_latch = h if h <= 0x93 else h - 0x94 + 0xE9
             else: self.memctl = v
         elif p < 0x80: self.psg_write(v, at)
@@ -249,15 +254,18 @@ class Machine:
     def int_line(self):
         if self.sms:
             self.events_to(self.t)
-            return bool(self.regs[1] & 0x20 and self.flag or self.regs[0] & 0x10 and self.pending)
+            return bool(self.regs[1] & 0x20 and self.flag and self.t >= self.flag_at + 2       # the interrupts come 2 and 3 T-states late
+                        or self.regs[0] & 0x10 and self.pending and self.t >= self.pending_at + 3)
         return self.regs[1] & 0x20 and self.f_set(self.t)
 
     def vdp_status(self, at):
         if self.sms:
             self.events_to(at); v = (0x80 if self.flag else 0) | self.status
+            if self.col_at <= at: v |= 0x20; self.collisions = [c for c in self.collisions if c > at]; self.col_at = min(self.collisions, default=NEVER)
+            if self.ovr_at <= at: v |= 0x40; self.ovr_at = NEVER
             self.flag = False; self.pending = False; self.latch = False; self.status &= 0x1F; return v
         self.draw_to(at); v = (0x80 if self.f_set(at) else 0) | self.status; self.latch = False
-        if self.f_set(at): self.f_at = F_T if at < F_T else F_T + FRAME
+        if self.f_set(at): self.f_at = F_T if at < F_T else F_T + self.FRAME
         self.status &= 0x1F; return v
 
     def vdp_data(self):
@@ -290,7 +298,7 @@ class Machine:
             self.draw_line(self.drawn); self.drawn += 1
 
     def events_to(self, at):
-        while self.event < 262 and self.event * LINE + 32 <= at:
+        while self.event < self.lines and self.event * LINE + 32 <= at:
             n = self.event
             if n < 192:
                 if n == 0: self.vs = self.regs[9]
@@ -300,9 +308,13 @@ class Machine:
                     self.draw_line(n)
                     for x in range(256): self.picture[n * 256 + x] = LEGACY[self.picture[n * 256 + x]]
             if n <= 192:
-                if self.lc == 0: self.lc = self.regs[10]; self.pending = True
+                if self.lc == 0:
+                    self.lc = self.regs[10]
+                    if not self.pending: self.pending = True; self.pending_at = n * LINE + 32
                 else: self.lc -= 1
             else: self.lc = self.regs[10]
+            r = self.regs
+            if n >= 192 and r[0] & 4 and not r[1] & 0x10 and r[1] & 0x40: self.sprites4(self.v_of(n), n, None, None, border=True)
             if n == 193 and not self.flag: self.flag = True; self.flag_at = n * LINE + 32
             self.event += 1
 
@@ -325,31 +337,42 @@ class Machine:
                 c = sum((vram[base + k] >> (7 - fx) & 1) << k for k in range(4))
                 colour[x] = c + (16 if word & 0x800 else 0)
                 front[x] = bool(word & 0x1000) and c != 0
-            sa = (r[5] >> 1 & 63) * 256; height = (16 if r[1] & 2 else 8) * (2 if r[1] & 1 else 1); on = []
-            for i in range(64):
-                y = vram[sa + i]
-                if y == 208: break
-                if 0 <= (line - y - 1) % 256 < height:
-                    if len(on) == 8: self.status |= 0x40; break
-                    on.append(i)
-            taken = set()
-            for k, i in enumerate(on):
-                row = (line - vram[sa + i] - 1) % 256 // (2 if r[1] & 1 else 1)
-                xa = sa + (128 if r[5] & 1 else 0) + 2 * i
-                x0 = vram[xa] - (8 if r[0] & 8 else 0); name = vram[xa + 1]
-                if r[1] & 2: name &= 0xFE
-                base = (0x2000 if r[6] & 4 else 0) + name * 32 + row * 4
-                wide = 2 if r[1] & 1 and k < 4 else 1
-                for d in range(8 * wide):
-                    c = sum((vram[base + j] >> (7 - d // wide) & 1) << j for j in range(4))
-                    x = x0 + d
-                    if c == 0 or not 0 <= x < 256: continue
-                    if x in taken: self.status |= 0x20; continue
-                    taken.add(x)
-                    if not front[x]: colour[x] = 16 + c
+            self.sprites4(line, line, colour, front)
             if r[0] & 0x20: colour[:8] = [back] * 8
-        else: colour = [back] * 256
+        else:
+            colour = [back] * 256; self.sprites4(line, line, None, None, unshown=True)
         self.picture[line * 256:line * 256 + 256] = bytes(self.cram[c] & 63 for c in colour)
+
+    def sprites4(self, v, line, colour, front, border=False, unshown=False):
+        """The sprites on line v of mode 4, drawn into colour. A line of the border only collides; with the display
+        off they only overflow. The overflow is due at the T-state of the line, a collision 24 after the line and
+        2/3 of a T-state for each dot."""
+        r = self.regs; vram = self.vram; at = line * LINE + 32
+        sa = (r[5] >> 1 & 63) * 256; height = (16 if r[1] & 2 else 8) * (2 if r[1] & 1 else 1); on = []
+        for i in range(64):
+            y = vram[sa + i]
+            if y == 208: break
+            if 0 <= (v - y - 1) % 256 < height:
+                if len(on) == 8:
+                    if not border: self.ovr_at = min(self.ovr_at, at)
+                    break
+                on.append(i)
+        if unshown: return
+        taken = set()
+        for k, i in enumerate(on):
+            row = (v - vram[sa + i] - 1) % 256 // (2 if r[1] & 1 else 1)
+            xa = sa + (128 if r[5] & 1 else 0) + 2 * i
+            x0 = vram[xa] - (8 if r[0] & 8 else 0); name = vram[xa + 1]
+            if r[1] & 2: name &= 0xFE
+            base = (0x2000 if r[6] & 4 else 0) + name * 32 + row * 4
+            wide = 2 if r[1] & 1 and k < len(on) - 4 else 1
+            for d in range(8 * wide):
+                c = sum((vram[base + j] >> (7 - d // wide) & 1) << j for j in range(4))
+                x = x0 + d
+                if c == 0 or not 0 <= x < 256: continue
+                if x in taken: self.collisions.append(at + 24 + x * 2 // 3); self.col_at = min(self.col_at, at + 24 + x * 2 // 3); continue
+                taken.add(x)
+                if colour is not None and not front[x]: colour[x] = 16 + c
 
     def draw_line(self, line):
         r = self.regs; vram = self.vram; bd = r[7] & 15; out = [bd] * 256
@@ -533,18 +556,21 @@ class Machine:
 
     # ---- one picture
     def frame(self):
-        while self.t < FRAME:
+        while self.t < self.FRAME:
             if self.t >= self.nmi_at: self.nmi(); continue
             if self.iff1 and self.int_line() and not self.after_ei: self.after_ei = False; self.interrupt(); continue
             self.after_ei = False
             if self.halted:
-                until = min(FRAME, self.nmi_at, self.f_at if self.iff1 and self.regs[1] & 0x20 else NEVER)
+                until = min(self.FRAME, self.nmi_at, self.f_at if self.iff1 and self.regs[1] & 0x20 else NEVER)
                 n = 1 if self.sms else max(1, (until - self.t + 3) // 4); self.t += 4 * n; self.r = (self.r & 0x80) | ((self.r + n) & 0x7F)
                 continue
             if self.pc == self.loop_pc: self.loops += 1
             self.step()
-        self.draw_to(FRAME); self.drawn = 0; self.event = 0; self.psg_to(FRAME); self.base += FRAME
-        self.t -= FRAME; self.f_at -= FRAME; self.frames += 1; self.flag_at -= FRAME
+        self.draw_to(self.FRAME); self.drawn = 0; self.event = 0; self.psg_to(self.FRAME); self.base += self.FRAME
+        self.t -= self.FRAME; self.f_at -= self.FRAME; self.frames += 1; self.flag_at -= self.FRAME; self.pending_at -= self.FRAME
+        if self.col_at < NEVER: self.col_at -= self.FRAME
+        self.collisions = [c - self.FRAME for c in self.collisions]
+        if self.ovr_at < NEVER: self.ovr_at -= self.FRAME
         sound = b''.join((s & 0xFFFF).to_bytes(2, 'little') for s in self.samples); self.made = len(self.samples); self.samples = []
         return bytes(self.picture) + sound
 
@@ -552,7 +578,7 @@ class Machine:
         mode = 0x80 | (16 if self.ppi_in['a'] else 0) | (2 if self.ppi_in['b'] else 0) | (8 if self.ppi_in['ch'] else 0) | (1 if self.ppi_in['cl'] else 0)
         return ([self.pc, self.sp, self.a, self.f, self.get16('bc'), self.get16('de'), self.get16('hl'), self.ix, self.i, self.r, self.iff1, self.im, self.wz, self.t,
                 self.addr, -1 if self.latch else 0, self.buffer, self.status, (self.flag_at if self.flag else 193 * LINE + 32) if self.sms else self.f_at, self.port_c, self.latch_a, self.latch_b, mode, self.low,
-                self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl]
+                self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl, self.col_at, self.ovr_at]
                 + self.tone + [x for i in range(4) for x in (self.vol[i], self.cnt[i], self.bit[i])]
-                + [self.noise, self.lfsr, self.chosen, self.next_tick - self.base, -((self.done + 1) * CPU // -48000) - self.base,
+                + [self.noise, self.lfsr, self.chosen, self.next_tick - self.base, -((self.done + 1) * self.CPU // -48000) - self.base,
                    self.acc, self.nacc, self.done % 48000, self.made] + self.ctl + self.bank + [-1 if self.ram_used else 0])

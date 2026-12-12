@@ -1,6 +1,6 @@
 \ Playing SG-1000, SC-3000 and Mark III / Master System games in a window with sound. From the command line:
-\ sigma emu/sega/play.fs [--sg | --sc | --sms] game.sg   (.sg, .sc, .sms, or a .zip with one of them; the option
-\ chooses the machine instead of the ending). INCLUDE emu/sega/play.fs only loads the words: ALSO SEGA S" game.sms" SEGA-PLAY
+\ sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] game.sg   (.sg, .sc, .sms, or a .zip with one of them; the
+\ option chooses the machine instead of the ending; --pal makes it a PAL machine). INCLUDE emu/sega/play.fs only loads the words: ALSO SEGA S" game.sms" SEGA-PLAY
 [UNDEFINED] SEGA [IF] INCLUDE emu/sega/sega.fs INCLUDE emu/sega/cartridge.fs [THEN]
 REQUIRE-GRAPHICS REQUIRE-EXTENSION REQUIRE-AUDIO
 BASE @ DECIMAL
@@ -219,20 +219,23 @@ VARIABLE SAVE-ERROR \ of the last try while the game ran, or 0; the try at the e
  BAD-SAVE OF ." the save file (.sav beside the game) cannot be written, or its size is not 32768 bytes" ENDOF
  BAD-SETTING OF ." invalid option or setting; use --help" ENDOF
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
-: USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms] FILE   (.sg, .sc, .sms, or a ZIP with one)" CR
+: USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] FILE   (.sg, .sc, .sms, or a ZIP with one)" CR
  ." The ending chooses the machine: .sg the SG-1000, .sc the SC-3000, .sms the Mark III / Master System." CR
- ." --sg, --sc and --sms choose it instead." CR
+ ." --sg, --sc and --sms choose it instead. --pal: a PAL machine, 50 pictures a second." CR
  ." Pad 1: arrows, Z = button 1, X = button 2, and the first gamepad; pad 2: the second gamepad." CR
  ." Enter or F3 = pause button (on the SC-3000 only F3: the RESET key), F4 = reset button of the Master System," CR
  ." F2 = stop, F5 = power on again, Esc = quit. SC-3000: the keyboard as on a Japanese keyboard." CR ;
-: OPTION? ( c-addr u -- flag ) \ an option, taken
+: ONCE ( flag -- ) IF BAD-SETTING THROW THEN ; \ an option given twice
+: OPTION? ( c-addr u -- flag ) \ an option, taken; each kind of option at most once
+ 2DUP S" --pal" COMPARE 0= IF 2DROP PAL? @ ONCE TRUE PAL? ! TRUE EXIT THEN
+ 2DUP 3 MIN S" --s" COMPARE 0= CHOSEN-KIND @ 0< 0= AND ONCE
  2DUP S" --sg" COMPARE 0= IF 2DROP 0 CHOOSE-KIND TRUE EXIT THEN
  2DUP S" --sc" COMPARE 0= IF 2DROP 1 CHOOSE-KIND TRUE EXIT THEN
  S" --sms" COMPARE 0= IF 2 CHOOSE-KIND TRUE EXIT THEN FALSE ;
 CREATE COMMAND-FILE 1024 ALLOT
 : COMMAND-PLAY ( -- )
  NEXT-ARG 2DUP S" --help" COMPARE 0= IF 2DROP USAGE EXIT THEN
- -1 CHOOSE-KIND 2DUP OPTION? IF 2DROP NEXT-ARG THEN
+ -1 CHOOSE-KIND FALSE PAL? ! BEGIN 2DUP OPTION? WHILE 2DROP NEXT-ARG REPEAT
  DUP 1 1001 WITHIN 0= IF 2DROP BAD-SETTING THROW THEN OVER C@ [CHAR] - = IF 2DROP BAD-SETTING THROW THEN
  NEXT-ARG NIP IF 2DROP BAD-SETTING THROW THEN
  TUCK COMMAND-FILE SWAP MOVE COMMAND-FILE SWAP SEGA-PLAY ;

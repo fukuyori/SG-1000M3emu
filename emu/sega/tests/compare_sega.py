@@ -176,7 +176,9 @@ def image4(rnd):
             if rnd.random() < .7: e((0xDB, rnd.choice((0x7F, 0x7F, 0xDC, 0xDD))))
         elif r < .63: psg(rnd, e)
         elif r < .67: e((0x01, b(), b(), 0xED, rnd.choice((0x78, 0x79))))
-        elif r < .71: e((0x06, rnd.choice((1, 2, 7, 30, 100, 255)), 0x10, 0xFE))
+        elif r < .71:      # a wait, half the time reading the V counter all through it
+            n = rnd.choice((1, 2, 7, 30, 100, 255))
+            e((0x06, n, 0xDB, 0x7E, 0x10, 0xFC) if rnd.random() < .5 else (0x06, n, 0x10, 0xFE))
         elif r < .76:      # the mapper: a register, then often a read of what it changed
             k = rnd.choice((0xFFFC, 0xFFFD, 0xFFFE, 0xFFFF, 0xFFFF, 0xFFFF))
             v = rnd.choice((b(), rnd.randrange(8), rnd.randrange(32))) if k > 0xFFFC else rnd.choice((0, 8, 12, 8, 9, 10, 11, 13, b() & 15, b()))
@@ -214,14 +216,15 @@ def run(job):
         for n in range(count):
             rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3); cart, loop = image4(rnd) if kind == 2 else image(rnd, rnd.choice((49152, 49152, 32768, 16384)))
             given = [inputs(rnd, kind) for _ in range(pictures)]
-            Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, kind, given, loop))
-            lines.append(f'S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
+            pal = random.Random(f'pal {seed} {n}').random() < .25     # its own draw: the programs stay as they were
+            Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, kind, given, loop, pal))
+            lines.append(f'{-1 if pal else 0} PAL? ! S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
             lines += [f'{a} {b} {" ".join(map(str, rows))} {-1 if rs else 0} {-1 if p else 0} GIVE STEP' for a, b, rows, rs, p in given] + ['MEM OUT-CLOSE']
         Path(d, 'run.fs').write_text('\n'.join(lines) + '\n')
         r = subprocess.run([sigma, 'emu/sega/tests/replay.fs', '-e', f'INCLUDE {d}/run.fs', '-e', 'BYE'], capture_output=True, text=True)
         out = [x for x in r.stdout.splitlines() if '=' in x or 'stopped' in x]
-        for n, (cart, kind, given, loop) in enumerate(plan):
-            m = Machine(cart, kind); m.loop_pc = loop
+        for n, (cart, kind, given, loop, pal) in enumerate(plan):
+            m = Machine(cart, kind, pal); m.loop_pc = loop
             data = Path(d, f'{n}.out').read_bytes() if Path(d, f'{n}.out').exists() else b''
             wrong = ''; at = 0
             for f, (a, b, rows, rs, p) in enumerate(given):

@@ -22,7 +22,8 @@
 \ read $DC or $DD and write nothing. $DC as on the SG-1000; $DD bits 0-3 as on the SG-1000, bit 4 the reset
 \ button, bit 5 1, bits 6 and 7 the TH pins of pads 1 and 2. $3F: bits 0-3 make TR and TH of pad 1 and TR and TH
 \ of pad 2 inputs (1) or outputs, bits 4-7 the levels of the outputs (in the order TR 1, TH 1, TR 2, TH 2). A pin
-\ that is an output reads its level, a TH that is an input reads 1. When a TH changes, the H counter is kept for
+\ that is an output reads its level, a TH that is an input reads 1. When a TH goes from 0 to 1 (FluBBa's "SMS VDP
+\ Test"), the H counter is kept for
 \ $7F (0 at power on). At power on $3F is $FF.
 INCLUDE emu/z80/z80.fs
 BASE @ DECIMAL
@@ -96,7 +97,7 @@ VARIABLE PPI-MODE \ the last control word with bit 7 set
 VARIABLE IO-CONTROL VARIABLE MEMORY-CONTROL VARIABLE H-LATCH VARIABLE RESET-BUTTON \ RESET-BUTTON: -1 when pressed
 : TH-LEVELS ( -- n ) \ bit 0 TH of pad 1, bit 1 TH of pad 2
  IO-CONTROL @ DUP 2 AND IF 1 ELSE DUP 5 RSHIFT 1 AND THEN SWAP DUP 8 AND IF DROP 2 ELSE 6 RSHIFT 2 AND THEN OR ;
-: IO-CONTROL! ( byte -- ) TH-LEVELS SWAP IO-CONTROL ! TH-LEVELS <> IF CYCLES @ H-COUNTER H-LATCH ! THEN ;
+: IO-CONTROL! ( byte -- ) TH-LEVELS SWAP IO-CONTROL ! TH-LEVELS SWAP INVERT AND IF CYCLES @ H-COUNTER H-LATCH ! THEN ;
 : PORT-DC ( -- byte ) PAD-A @ IO-CONTROL @ 1 AND 0= IF 223 AND IO-CONTROL @ 16 AND 1 LSHIFT OR THEN ;
 : PORT-DD ( -- byte )
  PAD-B @ 15 AND IO-CONTROL @ 4 AND 0= IF 7 AND IO-CONTROL @ 64 AND 3 RSHIFT OR THEN
@@ -130,9 +131,12 @@ VARIABLE IO-CONTROL VARIABLE MEMORY-CONTROL VARIABLE H-LATCH VARIABLE RESET-BUTT
 
 \ ---- The machine
 VARIABLE FRAMES \ pictures since POWER
+VARIABLE PAL? \ -1: a PAL machine, 313 lines of 228 T-states at 3546893 Hz (50 pictures a second); taken at power on
+: TV-TIMES ( -- ) PAL? @ IF 313 3546893 ELSE 262 3579545 THEN TO CPU-HZ DUP TO LINES LINE-T * TO FRAME-T ;
 : MACHINE-START ( -- ) \ power on with the cartridge in CART
- KIND @ 1 = IS-SC ! KIND @ 2 = DUP IS-SMS ! SMS-VDP ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
- WRAM 8192 ERASE 0 CART-RAM-USED ! KEYS-UP 0 RESET-BUTTON ! $FF IO-CONTROL ! 0 MEMORY-CONTROL ! 0 H-LATCH ! LC-POWER IS-SMS @ 0= PSG-POWER 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES ! ;
+ TV-TIMES KIND @ 1 = IS-SC ! KIND @ 2 = DUP IS-SMS ! SMS-VDP ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
+ WRAM 8192 ERASE 0 CART-RAM-USED ! KEYS-UP 0 RESET-BUTTON ! $FF IO-CONTROL ! 0 MEMORY-CONTROL ! 0 H-LATCH ! LC-POWER IS-SMS @ 0= PSG-POWER 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES !
+ IS-SMS @ IF $DFF0 R.SP ! THEN ; \ as the BIOS of the Master System (v1.3) leaves it: games of Europe need it
 : CART-CLEAR ( -- ) CART CART-LIMIT 255 FILL 49152 CART-SIZE ! CART-RAM 32768 ERASE ;
 : PAUSE ( -- ) CYCLES @ NMI-SET ;
 : FRAME ( -- ) \ one picture in PIXELS, its sound in SAMPLES (SAMPLE# of them)

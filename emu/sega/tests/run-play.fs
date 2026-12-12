@@ -252,7 +252,14 @@ CREATE SEEN-KEYS 112 ALLOT
  NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE again" CHECK KIND @ 0 S" the choice does not stay" CHECK
  NO-ARGS S" --sc" ARG+ 10 COMMAND-TRY BAD-SETTING S" --sc without a file" CHECK
  NO-ARGS S" --sc" ARG+ S" --sms" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" two options" CHECK
- NO-ARGS S" --pal" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" an unknown option" CHECK
+ NO-ARGS S" --ntsc" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" an unknown option" CHECK
+NO-ARGS S" --pal" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --pal FILE" CHECK PAL? @ -1 S" --pal: PAL" CHECK
+ LINES 313 S" --pal: 313 lines" CHECK CPU-HZ 3546893 S" --pal: the clock" CHECK PICTURE-US 20120 S" --pal: a picture in us" CHECK
+NO-ARGS S" --pal" ARG+ S" --sms" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --pal --sms FILE" CHECK KIND @ 2 S" --pal --sms: Mark III" CHECK
+NO-ARGS S" --sc" ARG+ S" --pal" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --sc --pal FILE" CHECK KIND @ 1 S" --sc --pal: SC-3000" CHECK
+NO-ARGS S" --pal" ARG+ S" --pal" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --pal twice" CHECK
+NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE after --pal" CHECK PAL? @ 0 S" PAL does not stay" CHECK
+ LINES 262 S" NTSC: 262 lines" CHECK CPU-HZ 3579545 S" NTSC: the clock" CHECK PICTURE-US 16688 S" NTSC: a picture in us" CHECK
  NO-ARGS S" sega-test.sg" ARG+ S" more" ARG+ 10 COMMAND-TRY BAD-SETTING S" two files" CHECK
  NO-ARGS 10 COMMAND-TRY BAD-SETTING S" nothing" CHECK
  -1 CHOOSE-KIND S" sega-test.sg" DELETE-FILE THROW S" sega-test.sav" DELETE-FILE DROP ;
