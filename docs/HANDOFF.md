@@ -43,5 +43,5 @@
   - 試験の結果：ZEXALL・ZEXDOC 全部 OK。SMS Test Suite は Mark III・315-5124 と出る。V Counter Test は NTSC・PAL とも資料どおり。run-play.fs 238件 失敗 0。75本：段階5と同じで、ヨーロッパの3本は動く（BTTF3 は `--pal` で）。
   - codex のレビュー（`.work/1816/review/`）：4件、全部直した（まだ来ていない衝突まで読み出しで消えた。モデルも同じだったので、モデルは衝突の時刻を全部持つ別の書き方にした。press.fs の 64 個の上限。資料の NTSC だけの数字。表示を消した時の9個目は画面の行だけ）。わざと入れた誤りは段階6で 17 個。
   - Ryzen 7 7700（Windows の Claude、galleria25-cosmic-cake）：SG-1000 は1画面 3.6〜3.8 ms、マークIII は 5.5〜6.3 ms。Windows のリポジトリは実際には `D:\home\source\forth\SG-1000M3emu`（PLAN の `...\SG-1000M3` ではない）。sigma.exe の表示は「FORTH/Sigma 0.15.0」だが、0.15.0 と 0.15.1 は同じもの（利用者、2026-12-12）。
-  - Apple M5（Mac の Claude、Forth/Sigma Macos）：Zaxxon 2.08 ms、Rastan 3.51、Prince of Persia 3.09（ほかのゲームは Mac にない）。Mac の /usr/local/bin/sigma はまだ 0.14.0 で、~/source/zig/ForthSigma/zig-out/bin/sigma（0.15.1）を使った。
+  - Apple M5（Mac の Claude）：SG-1000 は1画面 2.0〜2.2 ms、マークIII は 3.0〜3.5 ms（9本とも。Mac のゲームは /Users/fuk/source/forth/SG-1000M3emu/roms）。Mac の /usr/local/bin/sigma はまだ 0.14.0 で、~/source/zig/ForthSigma/zig-out/bin/sigma（0.15.1）を使った。
   - 残り：利用者が窓で実際のゲームを確かめること。
