@@ -42,4 +42,6 @@
   - 作ったもの：VDPTest の 60 試験が全部合格するように、H カウンター（行の T 48 で 0、4T で 3 進む）、割り込みの遅れ（フレーム 2T、行 3T）、TH は 0→1 だけ、状態ビット 5・6 に立つ時刻（6 は行の時刻、5 は 24T＋ドット×2/3）、画面下の行のスプライト衝突、表示を消した時の 9 個目。315-5124 の横の拡大は線上 N 個の最初の N−4 個（SMS Test Suite と nicole.express の記事）。PAL（`PAL?`、`--pal`、313行、3546893 Hz、V は 0〜$F2 の次 $BA〜$FF）。マークIII は電源を入れた時 SP=$DFF0（BIOS v1.3 の逆アセンブルによる。Shadow Dancer、Ace of Aces が NTSC でも動く）。モデルも同じにし、比較は全部の種で違い 0、わざと入れた誤り 16 個は全部見つかった。
   - 試験の結果：ZEXALL・ZEXDOC 全部 OK。SMS Test Suite は Mark III・315-5124 と出る。V Counter Test は NTSC・PAL とも資料どおり。run-play.fs 238件 失敗 0。75本：段階5と同じで、ヨーロッパの3本は動く（BTTF3 は `--pal` で）。
   - codex のレビュー（`.work/1816/review/`）：4件、全部直した（まだ来ていない衝突まで読み出しで消えた。モデルも同じだったので、モデルは衝突の時刻を全部持つ別の書き方にした。press.fs の 64 個の上限。資料の NTSC だけの数字。表示を消した時の9個目は画面の行だけ）。わざと入れた誤りは段階6で 17 個。
-  - 残り：利用者が窓で実際のゲームを確かめること、Ryzen と M5 の速さ。
+  - Ryzen 7 7700（Windows の Claude、galleria25-cosmic-cake）：SG-1000 は1画面 3.6〜3.8 ms、マークIII は 5.5〜6.3 ms。Windows のリポジトリは実際には `D:\home\source\forth\SG-1000M3emu`（PLAN の `...\SG-1000M3` ではない）。sigma.exe の表示は「FORTH/Sigma 0.15.0」だが、0.15.0 と 0.15.1 は同じもの（利用者、2026-12-12）。
+  - Apple M5（Mac の Claude、Forth/Sigma Macos）：Zaxxon 2.08 ms、Rastan 3.51、Prince of Persia 3.09（ほかのゲームは Mac にない）。Mac の /usr/local/bin/sigma はまだ 0.14.0 で、~/source/zig/ForthSigma/zig-out/bin/sigma（0.15.1）を使った。
+  - 残り：利用者が窓で実際のゲームを確かめること。
