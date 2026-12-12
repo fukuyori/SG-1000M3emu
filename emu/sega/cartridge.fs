@@ -7,6 +7,7 @@
 \ - The cartridge RAM of the Mark III (32 KiB) is kept in game.sav beside game.sms or game.zip, once the game has put
 \   it in slot 2 (no header says whether a cartridge has a battery). The file holds just these bytes; one of
 \   another size is not used, and stays as it is.
+\ - The name of game.state (state.fs) is kept for every machine.
 REQUIRE-EXTENSION \ ZIP-OPEN and its words
 BASE @ DECIMAL ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS
 -4610 CONSTANT NOT-A-GAME   \ not .sg, .sc, .sms or .zip
@@ -37,9 +38,13 @@ CREATE LOADED-RAM SAVE-SIZE ALLOT \ the save of the game being loaded
 CREATE SAVE-FILE 1024 ALLOT VARIABLE SAVE-FILE# 0 SAVE-FILE# ! \ its name, 0 for none
 CREATE NEXT-FILE 1024 ALLOT VARIABLE NEXT-FILE# \ that of the game being loaded
 CREATE NEW-FILE 1024 ALLOT
+VARIABLE RAM-LOADED \ -1: a state was loaded (state.fs); its cartridge RAM goes to game.sav even before the game uses it
 VARIABLE GAME-A VARIABLE GAME-N \ the name of the file being loaded
-: SAVE-NAME> { a n buffer | m -- u } \ game.sav from the name of the game
- a n NAME-END TO m m 1000 > IF BAD-SAVE THROW THEN a buffer m MOVE S" .sav" buffer m + SWAP MOVE m 4 + ;
+: ENDING> { a n buffer b k | m -- u } \ the name of the game with the ending b k in place of its own
+ a n NAME-END TO m m 1000 > IF BAD-SAVE THROW THEN a buffer m MOVE b buffer m + k MOVE m k + ;
+: SAVE-NAME> ( c-addr u buffer -- u ) S" .sav" ENDING> ; \ game.sav
+CREATE STATE-FILE 1024 ALLOT VARIABLE STATE-FILE# 0 STATE-FILE# ! \ game.state (state.fs), on every machine; 0 for none
+CREATE NEXT-STATE 1024 ALLOT VARIABLE NEXT-STATE#
 : SAVE-NAME ( -- c-addr u ) SAVE-FILE SAVE-FILE# @ ;
 : SIZE-OK? ( file -- flag ) FILE-SIZE THROW SAVE-SIZE S>D D= ;
 : SAVE-BYTES ( file -- ) \ a file of another size is not ours
@@ -52,10 +57,10 @@ VARIABLE GAME-A VARIABLE GAME-N \ the name of the file being loaded
  CHOSEN-KIND @ 0< 0= IF DROP CHOSEN-KIND @ THEN { machine } \ a local named kind would hide KIND
  DUP 16384 MOD 512 = IF 512 /STRING THEN
  DUP 0= IF NOT-A-GAME THROW THEN DUP machine 2 = IF CART-LIMIT ELSE 49152 THEN > IF TOO-LARGE THROW THEN
- LOADED-RAM SAVE-SIZE ERASE 0 NEXT-FILE# !
+ LOADED-RAM SAVE-SIZE ERASE 0 NEXT-FILE# ! GAME-A @ GAME-N @ NEXT-STATE S" .state" ENDING> NEXT-STATE# !
  machine 2 = IF GAME-A @ GAME-N @ NEXT-FILE SAVE-NAME> NEXT-FILE# ! NEXT-FILE NEXT-FILE# @ SAVE-READ THEN
  CART-CLEAR TUCK CART SWAP MOVE CART-SIZE ! machine KIND !
- NEXT-FILE SAVE-FILE 1024 MOVE NEXT-FILE# @ SAVE-FILE# !
+ NEXT-FILE SAVE-FILE 1024 MOVE NEXT-FILE# @ SAVE-FILE# ! 0 RAM-LOADED ! NEXT-STATE STATE-FILE 1024 MOVE NEXT-STATE# @ STATE-FILE# !
  LOADED-RAM CART-RAM SAVE-SIZE MOVE LOADED-RAM SAVED-RAM SAVE-SIZE MOVE ;
 
 \ ---- ZIP files
@@ -88,8 +93,8 @@ VARIABLE ZIP-KIND
  a n W/O BIN CREATE-FILE THROW >R CART-RAM SAVE-SIZE R@ WRITE-FILE R@ SYNC-FILE OR R> CLOSE-FILE OR
  IF a n DELETE-FILE DROP BAD-SAVE THROW THEN
  a n SAVE-NAME RENAME-FILE THROW CART-RAM SAVED-RAM SAVE-SIZE MOVE ;
-: SAVE-STORE ( -- ) \ when the game has used the RAM and it has changed
- SAVE-FILE# @ 0<> CART-RAM-USED @ AND IF CART-RAM SAVE-SIZE SAVED-RAM SAVE-SIZE COMPARE IF SAVE-WRITE THEN THEN ;
+: SAVE-STORE ( -- ) \ when the game has used the RAM (or a state was loaded) and it has changed
+ SAVE-FILE# @ 0<> CART-RAM-USED @ RAM-LOADED @ OR AND IF CART-RAM SAVE-SIZE SAVED-RAM SAVE-SIZE COMPARE IF SAVE-WRITE THEN THEN ;
 
 : LOAD-GAME ( c-addr u -- ) \ the game and its saved RAM, then MACHINE-START; after an error the game before stays
  2DUP GAME-N ! GAME-A ! 2DUP ZIP-FILE? IF LOAD-ZIP ELSE LOAD-FILE THEN ;

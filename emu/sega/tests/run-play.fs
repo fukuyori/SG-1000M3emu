@@ -240,6 +240,47 @@ CREATE SEEN-KEYS 112 ALLOT
  D-OPEN @ FALSE S" sound closed after an error" CHECK
  SCALE @ 0 SCALE ! ['] PLAY-RUN CATCH BAD-SETTING S" scale 0" CHECK 9 SCALE ! ['] PLAY-RUN CATCH BAD-SETTING S" scale 9" CHECK SCALE ! ;
 
+\ ---- The state of the machine: F11 and F12
+VARIABLE T-TOLD VARIABLE T-TOLD-ERROR
+: S-TELL ( c-addr u -- ) 2DROP 1 T-TOLD +! ; : S-ERROR-TELL ( n -- ) T-TOLD-ERROR ! 1 T-TOLD +! ;
+' S-TELL IS HOST-TELL ' S-ERROR-TELL IS ERROR-TELL
+: PLAY-WITH ( c-addr u -- error ) 0 T-TOLD ! 0 T-TOLD-ERROR ! ['] SEGA-PLAY CATCH DUP IF NIP NIP THEN ;
+: FILE? ( c-addr u -- flag ) R/O BIN OPEN-FILE IF DROP FALSE ELSE CLOSE-FILE THROW TRUE THEN ;
+: TEST-STATE ( -- )
+ S" sega-test.sms" 32768 FILE! S" sega-test.state" DELETE-FILE DROP
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH 0 S" F12 without a state" CHECK
+ STATE-ERROR @ NO-STATE S" F12 without a state: why" CHECK T-TOLD-ERROR @ NO-STATE S" F12 without a state: told" CHECK
+ PICTURES-RUN @ 100 S" F12 without a state: it goes on" CHECK
+ 100 SCRIPT STATE-SAVE-KEY 20 EVENT ENTER-KEY 40 EVENT STATE-LOAD-KEY 60 EVENT S" sega-test.sms" PLAY-WITH 0 S" F11 and F12" CHECK
+ STATE-ERROR @ 0 S" F11 and F12: no error" CHECK T-TOLD @ 2 S" F11 and F12: both told" CHECK
+ NMIS 0 S" F12: the pause after F11 is undone" CHECK FRAMES @ 60 S" F12: the pictures after F11 are undone" CHECK
+ MARKED $42 S" F12: the game is there" CHECK PICTURES-RUN @ 100 S" F12: the run goes on" CHECK
+ S" sega-test.state" R/O BIN OPEN-FILE 0 S" game.state written" CHECK DUP FILE-SIZE THROW D>S STATE-SIZE S" its size" CHECK
+ CLOSE-FILE THROW S" sega-test.state.new" FILE? FALSE S" no .new left" CHECK
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT ENTER-KEY 30 EVENT S" sega-test.sms" PLAY-WITH 0 S" F12 in a new run" CHECK
+ STATE-ERROR @ 0 S" F12 in a new run: no error" CHECK NMIS 1 S" F12 in a new run: the pause after it counts" CHECK
+ FRAMES @ 19 91 + S" F12 in a new run: the pictures" CHECK
+ 100 SCRIPT STOP-KEY 10 EVENT STATE-LOAD-KEY 20 EVENT STOP-KEY 30 EVENT S" sega-test.sms" PLAY-WITH DROP
+ STATE-ERROR @ 0 S" F12 while stopped" CHECK FRAMES @ 19 71 + S" F12 while stopped: the pictures" CHECK
+ S" sega-test.sg" 16384 FILE! 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sg" PLAY-WITH 0 S" F12 on another machine" CHECK
+ STATE-ERROR @ STATE-OTHER S" F12 on another machine: why" CHECK MARKED $42 S" another machine: the game goes on" CHECK
+ 0 $7FFF G! S" sega-test.sms" 32768 FILE! 255 $7FFF G!
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-ERROR @ STATE-OTHER S" F12 with another game" CHECK
+ S" sega-test.sms" 32768 FILE! TRUE PAL? !
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-ERROR @ STATE-OTHER S" F12 on PAL" CHECK
+ FALSE PAL? ! S" sega-test.state" W/O BIN CREATE-FILE THROW >R GAME 1000 R@ WRITE-FILE THROW R> CLOSE-FILE THROW
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-ERROR @ BAD-STATE S" F12 with a short file" CHECK
+ S" sega-test.state" W/O BIN CREATE-FILE THROW >R GAME STATE-SIZE R@ WRITE-FILE THROW R> CLOSE-FILE THROW
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-ERROR @ BAD-STATE S" F12 with another file" CHECK
+ FRAMES @ 100 S" F12 with another file: nothing changed" CHECK
+ S" sega-test.sav" DELETE-FILE DROP S" sega-test.sms" 32768 FILE!
+ 10 SCRIPT STATE-SAVE-KEY 1 EVENT S" sega-test.sms" PLAY-WITH DROP CART-RAM C@ $42 S" a state before the RAM is used" CHECK
+ STATE-LOAD CART-RAM C@ 0 S" the RAM of that state" CHECK CART-RAM-USED @ 0 S" not used yet in that state" CHECK
+ SAVE-STORE S" sega-test.sav" R/O BIN OPEN-FILE THROW >R PAD 1 R@ READ-FILE THROW DROP R> CLOSE-FILE THROW
+ PAD C@ 0 S" game.sav takes the RAM of the state" CHECK
+ S" sega-test.state" DELETE-FILE THROW S" sega-test.sav" DELETE-FILE DROP
+ S" sega-test.sms" DELETE-FILE THROW S" sega-test.sg" DELETE-FILE THROW ;
+
 \ ---- The command line
 : NO-ARGS ( -- ) 0 T-ARGC ! 0 T-ARG# ! ; : ARG+ ( c-addr u -- ) T-ARGV T-ARGC @ 2* CELLS + 2! 1 T-ARGC +! ;
 : COMMAND-TRY ( pictures -- error ) SCRIPT ['] COMMAND-PLAY CATCH ;
@@ -263,7 +304,7 @@ NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE after --pal" CHECK PAL? @
  NO-ARGS S" sega-test.sg" ARG+ S" more" ARG+ 10 COMMAND-TRY BAD-SETTING S" two files" CHECK
  NO-ARGS 10 COMMAND-TRY BAD-SETTING S" nothing" CHECK
  -1 CHOOSE-KIND S" sega-test.sg" DELETE-FILE THROW S" sega-test.sav" DELETE-FILE DROP ;
-TEST-KEYS TEST-PADS TEST-FILES TEST-SOUND TEST-BUTTONS TEST-END TEST-COMMAND
+TEST-KEYS TEST-PADS TEST-FILES TEST-SOUND TEST-BUTTONS TEST-END TEST-STATE TEST-COMMAND
 DEPTH 0 S" stack" CHECK
 CHECKS @ . .( checks, ) FAILURES @ . .( failures) CR
 :NONAME FAILURES @ IF -4599 THROW THEN ; EXECUTE

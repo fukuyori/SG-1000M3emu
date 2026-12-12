@@ -2,6 +2,7 @@
 \ sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] game.sg   (.sg, .sc, .sms, or a .zip with one of them; the
 \ option chooses the machine instead of the ending; --pal makes it a PAL machine). INCLUDE emu/sega/play.fs only loads the words: ALSO SEGA S" game.sms" SEGA-PLAY
 [UNDEFINED] SEGA [IF] INCLUDE emu/sega/sega.fs INCLUDE emu/sega/cartridge.fs [THEN]
+ALSO SEGA [UNDEFINED] STATE-SAVE PREVIOUS [IF] INCLUDE emu/sega/state.fs [THEN]
 REQUIRE-GRAPHICS REQUIRE-EXTENSION REQUIRE-AUDIO
 BASE @ DECIMAL
 ALSO AUDIO ALSO EXTENSION ALSO GRAPHICS ALSO Z80 ALSO SEGA DEFINITIONS
@@ -17,6 +18,7 @@ DEFER HOST-PADS ( -- n ) \ reads the gamepads: how many
 DEFER HOST-PAD ( n -- x y hat buttons standard? ) \ x and y -32768..32767
 DEFER HOST-SOUND-OPEN ( -- ) DEFER HOST-SOUND-CLOSE ( -- )
 DEFER HOST-SOUND-WRITE ( c-addr n -- written ) DEFER HOST-SOUND-QUEUED ( -- n )
+DEFER HOST-TELL ( c-addr u -- ) \ a line for the player, in the terminal
 
 \ ---- The colours. TMS9918A: from Table 2-3 of the data sheet (Y, R-Y and B-Y in volts, R-Y and B-Y 0.47 for no
 \ colour) by R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, from 0 to 1. Mark III:
@@ -56,12 +58,15 @@ VARIABLE PCM
  ['] REAL-PADS IS HOST-PADS ['] REAL-PAD IS HOST-PAD
  ['] REAL-SOUND-OPEN IS HOST-SOUND-OPEN ['] REAL-SOUND-CLOSE IS HOST-SOUND-CLOSE
  ['] REAL-SOUND-WRITE IS HOST-SOUND-WRITE ['] REAL-SOUND-QUEUED IS HOST-SOUND-QUEUED ;
+: REAL-TELL ( c-addr u -- ) ." Sega: " TYPE CR ;
+' REAL-TELL IS HOST-TELL
 HOST-REAL
 
 \ ---- Keys of the player
 27 CONSTANT QUIT-KEY K-F2 CONSTANT STOP-KEY K-F5 CONSTANT POWER-KEY
 K-F3 CONSTANT PAUSE-KEY 13 CONSTANT ENTER-KEY \ the pause button: F3, and Enter but on the SC-3000
 K-F4 CONSTANT RESET-KEY \ the reset button of the Master System, while held
+K-F11 CONSTANT STATE-SAVE-KEY K-F12 CONSTANT STATE-LOAD-KEY \ the whole machine to game.state and back (state.fs)
 : HELD? ( key -- flag ) \ a letter counts with and without Shift
  DUP 0= IF EXIT THEN DUP HOST-HELD? IF DROP TRUE EXIT THEN
  DUP 32 OR [CHAR] a [CHAR] z 1+ WITHIN OVER 128 < AND IF 32 XOR HOST-HELD? ELSE DROP FALSE THEN ;
@@ -182,17 +187,25 @@ VARIABLE PICTURES-RUN VARIABLE PICTURES-SHOWN VARIABLE TIMES-LATE VARIABLE CLOCK
 VARIABLE SAVE-ERROR \ of the last try while the game ran, or 0; the try at the end throws
 : SAVE-SOMETIMES ( -- ) PICTURES-RUN @ SAVE-EVERY MOD 0= IF ['] SAVE-STORE CATCH SAVE-ERROR ! THEN ;
 
+\ ---- The state of the machine: F11 and F12. An error is told, and the game goes on as it was.
+VARIABLE STATE-ERROR \ of the last try, or 0
+DEFER ERROR-TELL ( n -- ) \ the command line below
+: STATE-TELL ( error c-addr u -- ) ROT DUP STATE-ERROR ! ?DUP IF NIP NIP ERROR-TELL ELSE HOST-TELL THEN ;
+: STATE-STORE ( -- ) ['] STATE-SAVE CATCH S" state saved" STATE-TELL ;
+: STATE-BACK ( -- ) ['] STATE-LOAD CATCH S" state loaded" STATE-TELL ;
+
 \ ---- The loop
 : KEYS-READ ( -- start? ) KEYS-UP HOST-FOCUS? IF IS-SC @ IF SC-KEYS THEN THEN PADS-READ ;
-: POLL { | powering stopping pausing -- }
+: POLL { | powering stopping pausing storing restoring -- }
  BEGIN HOST-KEY DUP -1 <> WHILE
   DUP QUIT-KEY = IF TRUE QUITTING ! THEN DUP POWER-KEY = IF TRUE TO powering THEN
   DUP STOP-KEY = IF TRUE TO stopping THEN DUP PAUSE-KEY = IF TRUE TO pausing THEN
+  DUP STATE-SAVE-KEY = IF TRUE TO storing THEN DUP STATE-LOAD-KEY = IF TRUE TO restoring THEN
   ENTER-KEY = IS-SC @ 0= AND IF TRUE TO pausing THEN
  REPEAT DROP
  HOST-CLOSES CLOSES-BEFORE @ <> IF TRUE QUITTING ! THEN
  stopping IF STOPPED @ 0= STOPPED ! TRUE RESUMED ! THEN
- powering IF SAVE-STORE MACHINE-START THEN
+ powering IF SAVE-STORE MACHINE-START THEN storing IF STATE-STORE THEN restoring IF STATE-BACK THEN
  KEYS-READ pausing OR STOPPED @ 0= AND IF PAUSE THEN
  IS-SMS @ HOST-FOCUS? AND IF RESET-KEY HOST-HELD? ELSE FALSE THEN RESET-BUTTON ! ;
 : GAME-LOOP ( -- )
@@ -218,13 +231,17 @@ VARIABLE SAVE-ERROR \ of the last try while the game ran, or 0; the try at the e
  NOT-ONE-GAME OF ." the ZIP file must hold exactly one .sg, .sc or .sms file" ENDOF
  BAD-SAVE OF ." the save file (.sav beside the game) cannot be written, or its size is not 32768 bytes" ENDOF
  BAD-SETTING OF ." invalid option or setting; use --help" ENDOF
+ BAD-STATE OF ." the state file (.state beside the game) is not one of this version" ENDOF
+ STATE-OTHER OF ." the state file is of another game, machine, or of NTSC / PAL" ENDOF
+ NO-STATE OF ." no state saved yet (F11 saves one)" ENDOF
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
 : USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] FILE   (.sg, .sc, .sms, or a ZIP with one)" CR
  ." The ending chooses the machine: .sg the SG-1000, .sc the SC-3000, .sms the Mark III / Master System." CR
  ." --sg, --sc and --sms choose it instead. --pal: a PAL machine, 50 pictures a second." CR
  ." Pad 1: arrows, Z = button 1, X = button 2, and the first gamepad; pad 2: the second gamepad." CR
  ." Enter or F3 = pause button (on the SC-3000 only F3: the RESET key), F4 = reset button of the Master System," CR
- ." F2 = stop, F5 = power on again, Esc = quit. SC-3000: the keyboard as on a Japanese keyboard." CR ;
+ ." F2 = stop, F5 = power on again, F11 = save the state, F12 = load it again, Esc = quit." CR
+ ." SC-3000: the keyboard as on a Japanese keyboard. The state goes to a .state file beside the game." CR ;
 : ONCE ( flag -- ) IF BAD-SETTING THROW THEN ; \ an option given twice
 : OPTION? ( c-addr u -- flag ) \ an option, taken; each kind of option at most once
  2DUP S" --pal" COMPARE 0= IF 2DROP PAL? @ ONCE TRUE PAL? ! TRUE EXIT THEN
@@ -239,6 +256,7 @@ CREATE COMMAND-FILE 1024 ALLOT
  DUP 1 1001 WITHIN 0= IF 2DROP BAD-SETTING THROW THEN OVER C@ [CHAR] - = IF 2DROP BAD-SETTING THROW THEN
  NEXT-ARG NIP IF 2DROP BAD-SETTING THROW THEN
  TUCK COMMAND-FILE SWAP MOVE COMMAND-FILE SWAP SEGA-PLAY ;
+:NONAME ( n -- ) ." Sega: " ERROR-TEXT CR ; IS ERROR-TELL
 : PLAY-ARGUMENT ( -- ) ['] COMMAND-PLAY CATCH ?DUP IF ." Sega: " ERROR-TEXT CR QUIT THEN ;
 \ As a library: no argument, or -e first.
 : PLAY-START ( -- ) 1 ARG DUP 0= IF 2DROP EXIT THEN S" -e" COMPARE 0= IF EXIT THEN PLAY-ARGUMENT BYE ;
