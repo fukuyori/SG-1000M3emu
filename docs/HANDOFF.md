@@ -44,7 +44,7 @@
   - codex のレビュー（`.work/1816/review/`）：4件、全部直した（まだ来ていない衝突まで読み出しで消えた。モデルも同じだったので、モデルは衝突の時刻を全部持つ別の書き方にした。press.fs の 64 個の上限。資料の NTSC だけの数字。表示を消した時の9個目は画面の行だけ）。わざと入れた誤りは段階6で 17 個。
   - Ryzen 7 7700（Windows の Claude、galleria25-cosmic-cake）：SG-1000 は1画面 3.6〜3.8 ms、マークIII は 5.5〜6.3 ms。Windows のリポジトリは実際には `D:\home\source\forth\SG-1000M3emu`（PLAN の `...\SG-1000M3` ではない）。sigma.exe の表示は「FORTH/Sigma 0.15.0」だが、0.15.0 と 0.15.1 は同じもの（利用者、2026-12-12）。
   - Apple M5（Mac の Claude）：SG-1000 は1画面 2.0〜2.2 ms、マークIII は 3.0〜3.5 ms（9本とも。Mac のゲームは /Users/fuk/source/forth/SG-1000M3emu/roms）。Mac の /usr/local/bin/sigma はまだ 0.14.0 で、~/source/zig/ForthSigma/zig-out/bin/sigma（0.15.1）を使った。
-  - 残り：利用者が窓で実際のゲームを確かめること。
+  - 窓で実際のゲームを遊ぶ確かめは、利用者が済ませた（2026-12-12、ステートセーブと一緒に）。
 - ステートセーブ（1848、利用者の依頼 2026-12-12、キーは利用者の指定で F11 保存・F12 戻す）：`emu/sega/state.fs`。ゲームの横の game.state（ゲームごとに1つ）。部品の表 PARTS（85個、約105 KiB）を頭（機種・PAL・カートリッジの大きさと FNV-1a）の後に並べる。戻す時は全部読んで確かめてから、電源を入れ直し、部品を書き戻し、MAP-SLOTS と STOP-UPDATE。状態を戻した後は、ゲームが RAM を使う前でも game.sav に書く（`RAM-LOADED`）。端末に1行（`HOST-TELL`、`ERROR-TELL`）。
   - 試験：`test_state.py`（機械のファイルの変数154個が全部、部品か保存しない理由の一覧にある）、`run-play.fs` 270件、`state-try.fs`（74本 × 700・1500画面目で148回とも同じ、新しいプロセスでも同じ）。わざと入れた誤り19個のうち10個は7本で見つかり、残り9個は画面の間では電源を入れた時の値か次の画面で決まるもの。
   - 機械に変数を足す時は state.fs の PARTS か一覧に足す（test_state.py が落ちる）。部品を変えたら STATE-VERSION を上げる。
