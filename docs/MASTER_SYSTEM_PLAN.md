@@ -1,6 +1,8 @@
 # マスターシステム互換性拡張計画
 
-作成日：2026-12-18。状態：段階0を実施中。新機能の実装は未着手。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)を参照。
+作成日：2026-12-18。状態：段階0の仕様・調査・基準取得が完了。新機能の実装は未着手。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
+
+段階0で未特定のROM要件、未確認の実機初期状態、未実施の公開試験は各文書に残した。未知の項目を解決済みとはせず、段階1の設定分離に必要な製品方針と識別方法が確定したことを完了の根拠とする。実機プリセットを有効にする前に、その構成の技術残件を解決する。
 
 ## 確定事項とタスク
 

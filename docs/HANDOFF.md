@@ -1,5 +1,16 @@
 # 引継ぎ
 
+## マスターシステム拡張（2026-12-18）
+
+- 追加計画は[MASTER_SYSTEM_PLAN.md](MASTER_SYSTEM_PLAN.md)、親tque 1810、段階0〜6は3186〜3192。番号は作業時に題名と親子関係を確認する。
+- レモンの決定は1A（既存.sms／--smsを維持、新機種は別指定）と2A（旧.stateは旧構成のみ、新構成では拒否）。各タスクの検証・コミット・プッシュ・リモート確認・tque記録は許可済み。タグ・リリースは別途。
+- 段階0の成果：[機種仕様](MASTER_SYSTEM_SPEC.md)、[ROM調査](MASTER_SYSTEM_ROM_AUDIT.md)、[基準試験](MASTER_SYSTEM_BASELINE.md)。未特定のROM要件・未確認の実機初期状態・未実施の公開試験は解決済みにしない。
+- 実行体はインストール済みFORTH/Sigma 0.15.3の製品表記を持つ実行ファイル。SHA-256と試験条件は基準試験の文書に記録した。
+- 現在のゲームは75本、上限超過の複数ゲームROMは2 MiB。過去の4 MiBという記録とは異なる。Super Boy IIIは現実装が無視する$0000〜$0003へのバンク書き込みを採取したが、完全な割り当てと解消は未検証。
+- ROM本体・私的一覧・診断ログはroms/と.work/のまま、Gitへ入れない。以下の過去の引き継ぎ記録と今回の確認結果を区別する。
+
+## 初期開発の記録
+
 - 計画：[PLAN.md](PLAN.md)（利用者が承認、2026-12-11、決めること1〜10はおすすめのとおり）。tque は親 1810、段階1〜6 は 1811〜1816。
 - 進め方は ForthSigma と同じ：報告は日本語、段階ごとに codex の読取り専用レビュー、検証した段階は main に commit・push、tque は確かめたらすぐ `tque done`。
 - 実行体：ForthSigma の `sigma`（Linux では `/home/fuk/source/zig/ForthSigma/.work/1794/sigma/bin/sigma`、ReleaseFast・`-Dcpu=native`）。このリポジトリの一番上から動かす。
