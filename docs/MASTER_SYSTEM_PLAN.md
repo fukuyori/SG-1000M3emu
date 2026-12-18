@@ -1,6 +1,6 @@
 # マスターシステム互換性拡張計画
 
-作成日：2026-12-18。状態：段階0の仕様・調査・基準取得が完了。新機能の実装は未着手。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
+作成日：2026-12-18。状態：段階0・段階1が完了。段階1の実装と検証は[MASTER_SYSTEM_STAGE1.md](MASTER_SYSTEM_STAGE1.md)。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、変更前の試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
 
 段階0で未特定のROM要件、未確認の実機初期状態、未実施の公開試験は各文書に残した。未知の項目を解決済みとはせず、段階1の設定分離に必要な製品方針と識別方法が確定したことを完了の根拠とする。実機プリセットを有効にする前に、その構成の技術残件を解決する。
 
@@ -88,6 +88,8 @@
 完了条件：既存設定で基準結果が変わらず、新設定の選択・無効な組み合わせ・状態ファイルの照合が試験できる。以降の機能追加をこの設定で切り替えられる。
 
 ## 段階2：Codemastersマッパー
+
+着手前の確認事項（2026-12-18の追加調査）：Ernie Els Golfは[ゲームギア用](https://www.smspower.org/Games/ErnieElsGolf-GG)で、マスターシステム用ゲームの実例ではなかった。本書ではゲームギア本体を対象外としている。下記の8 KiB RAMを汎用マッパーの機能として合成試験だけで実装するか、将来のゲームギア計画へ回すかをレモンに確認してから、この段階へ着手する。ゲームの起動対応とRAM回路の実装を混同しない。
 
 作業：
 

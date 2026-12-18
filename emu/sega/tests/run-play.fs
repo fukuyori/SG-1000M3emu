@@ -2,7 +2,7 @@
 \ sigma emu/sega/tests/run-play.fs   Exit code 1 when a check fails. No window is opened. It writes files sega-test.*
 \ here and deletes them.
 \ The command line of play.fs reads its arguments from T-ARGV here.
-CREATE T-ARGV 4 2* CELLS ALLOT VARIABLE T-ARGC VARIABLE T-ARG#
+CREATE T-ARGV 8 2* CELLS ALLOT VARIABLE T-ARGC VARIABLE T-ARG#
 : NEXT-ARG ( -- c-addr u ) T-ARG# @ T-ARGC @ < IF T-ARGV T-ARG# @ 2* CELLS + 2@ 1 T-ARG# +! ELSE 0 0 THEN ;
 : NO-PLAY-START ;
 INCLUDE emu/sega/play.fs
@@ -286,9 +286,32 @@ VARIABLE T-TOLD VARIABLE T-TOLD-ERROR
 : COMMAND-TRY ( pictures -- error ) SCRIPT ['] COMMAND-PLAY CATCH ;
 : TEST-COMMAND ( -- )
  S" sega-test.sg" 16384 FILE!
+ ZIP-NEW S" game.sg" 16384 ZIP+ ZIP-DONE
  NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE" CHECK KIND @ 0 S" FILE: SG-1000" CHECK
  NO-ARGS S" --sc" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --sc FILE" CHECK KIND @ 1 S" --sc: SC-3000" CHECK
  NO-ARGS S" --sms" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --sms FILE" CHECK KIND @ 2 S" --sms: Mark III" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --model compat overrides .sg" CHECK
+ KIND @ 2 S" --model compat: SMS" CHECK MODEL-ID @ 0 S" --model compat: legacy model" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ S" sega-test.zip" ARG+ 10 COMMAND-TRY 0 S" --model compat with ZIP" CHECK
+ KIND @ 2 S" --model compat overrides ZIP ending" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --pal" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --model compat --pal" CHECK
+ LINES 313 S" --model compat --pal: lines" CHECK
+ NO-ARGS S" --pal" ARG+ S" --model" ARG+ S" compat" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --pal --model compat" CHECK
+ LINES 313 S" --pal --model compat: lines" CHECK
+ NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" file after --model" CHECK
+ KIND @ 0 S" --model selection does not stay" CHECK LINES 262 S" --model PAL does not stay" CHECK
+ NO-ARGS S" --model" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model without name" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model without file" CHECK
+ NO-ARGS S" --model" ARG+ S" unknown" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY UNKNOWN-MODEL S" unknown model" CHECK
+ NO-ARGS S" --model" ARG+ S" mark3" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY MODEL-UNAVAILABLE S" unavailable mark3" CHECK
+ NO-ARGS S" --model" ARG+ S" mark3-fm" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY MODEL-UNAVAILABLE S" unavailable mark3-fm" CHECK
+ NO-ARGS S" --model" ARG+ S" sms-jp" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY MODEL-UNAVAILABLE S" unavailable sms-jp" CHECK
+ NO-ARGS S" --model" ARG+ S" sms-export-early" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY MODEL-UNAVAILABLE S" unavailable early export" CHECK
+ NO-ARGS S" --model" ARG+ S" sms-export-late" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY MODEL-UNAVAILABLE S" unavailable late export" CHECK
+ NO-ARGS S" --sms" ARG+ S" --model" ARG+ S" compat" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --sms and --model" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --sg" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model and --sg" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --sc" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model and --sc" CHECK
+ NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --model" ARG+ S" compat" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model twice" CHECK
  NO-ARGS S" --sg" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --sg FILE" CHECK KIND @ 0 S" --sg: SG-1000" CHECK
  NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE again" CHECK KIND @ 0 S" the choice does not stay" CHECK
  NO-ARGS S" --sc" ARG+ 10 COMMAND-TRY BAD-SETTING S" --sc without a file" CHECK
@@ -303,8 +326,25 @@ NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE after --pal" CHECK PAL? @
  LINES 262 S" NTSC: 262 lines" CHECK CPU-HZ 3579545 S" NTSC: the clock" CHECK PICTURE-US 16688 S" NTSC: a picture in us" CHECK
  NO-ARGS S" sega-test.sg" ARG+ S" more" ARG+ 10 COMMAND-TRY BAD-SETTING S" two files" CHECK
  NO-ARGS 10 COMMAND-TRY BAD-SETTING S" nothing" CHECK
- -1 CHOOSE-KIND S" sega-test.sg" DELETE-FILE THROW S" sega-test.sav" DELETE-FILE DROP ;
-TEST-KEYS TEST-PADS TEST-FILES TEST-SOUND TEST-BUTTONS TEST-END TEST-STATE TEST-COMMAND
+ -1 CHOOSE-KIND S" sega-test.sg" DELETE-FILE THROW S" sega-test.sav" DELETE-FILE DROP S" sega-test.zip" DELETE-FILE THROW ;
+: TEST-PROFILES ( -- )
+ CHOICES-RESET FALSE PAL? ! CART-CLEAR
+ 2 0 DO
+  I KIND ! 32768 CART-SIZE ! MACHINE-START
+  IO-KIND @ I S" SG/SC I/O profile" CHECK VDP-KIND @ 0 S" SG/SC TMS profile" CHECK
+  MAPPER-KIND @ 0 S" SG/SC unbanked" CHECK CART-RAM-SIZE @ 16384 S" small SG/SC RAM capacity" CHECK
+  $42 $8000 WRITE $8000 READ $42 S" small SG/SC cartridge RAM is writable" CHECK
+  49152 CART-SIZE ! MACHINE-START CART-RAM-SIZE @ 0 S" large SG/SC has no cartridge RAM" CHECK
+  $42 $8000 WRITE $8000 READ 255 S" large SG/SC cartridge remains ROM" CHECK
+  PROFILE-LEGACY? TRUE S" large SG/SC is legacy" CHECK
+ LOOP
+ MARK-III MACHINE-START
+ IO-KIND @ 2 S" compat overseas I/O profile" CHECK VDP-KIND @ 1 S" compat early VDP profile" CHECK
+ MAPPER-KIND @ 1 S" compat Sega mapper" CHECK CART-RAM-SIZE @ 32768 S" compat cartridge RAM capacity" CHECK
+ FM-KIND @ 0 S" compat no FM" CHECK BOOT-KIND @ 0 S" compat original boot policy" CHECK
+ 0 KIND ! PROFILE-LEGACY? TRUE S" next machine choice does not change running profile" CHECK
+ 2 KIND ! ;
+TEST-KEYS TEST-PADS TEST-FILES TEST-SOUND TEST-BUTTONS TEST-END TEST-STATE TEST-COMMAND TEST-PROFILES
 DEPTH 0 S" stack" CHECK
 CHECKS @ . .( checks, ) FAILURES @ . .( failures) CR
 :NONAME FAILURES @ IF -4599 THROW THEN ; EXECUTE

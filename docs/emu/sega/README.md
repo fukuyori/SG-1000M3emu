@@ -12,6 +12,7 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | `CART`, `CART-SIZE` | The cartridge, up to 1 MiB; `CART-CLEAR` fills it with $FF |
 | `LOAD-GAME` | ( c-addr u -- ) Load a game file and its save file (`emu/sega/cartridge.fs`); then `MACHINE-START` |
 | `CHOOSE-KIND` | ( kind -- ) 0, 1 or 2 to choose the machine, -1 to go by the ending of the file |
+| `CHOOSE-MODEL`, `CHOICES-RESET` | `0 CHOOSE-MODEL` selects the existing SMS-compatible configuration. `CHOICES-RESET` clears machine and model overrides for file loading |
 | `SAVE-STORE` | Write the cartridge RAM to game.sav when it has changed |
 | `STATE-SAVE`, `STATE-LOAD` | Write the whole state of the machine to game.state, and take it back (`emu/sega/state.fs`) |
 | `MACHINE-START` | Power on with the cartridge in `CART` |
@@ -71,7 +72,7 @@ From the TI data sheet (1982) and Sean Young's "TMS9918A" (SMS Power). Where the
   - At power on $FFFC-$FFFF are 0, 0, 1, 2, as on the 315-5235.
 - The cartridge RAM of the Mark III is kept in game.sav beside the game, once the game has put it in slot 2. No header says whether a cartridge has a battery. A file of another size is not used and stays as it is, even one that appears while the game runs. A new file is written first and then renamed, as on the NES.
 - A game that cannot be loaded (its file, its size, or its save) changes nothing: the game before goes on.
-- No BIOS: the Mark III has none, and the Master System BIOS leaves only the mapper, which starts as above.
+- No BIOS is run. The Mark III has none. The Master System BIOS v1.3 leaves the value of $3E at RAM address $C000, but does not initialise the paging registers. The mapper values above are the power-on defaults of the 315-5235. The compatibility configuration sets SP to $DFF0 but clears RAM, including $C000; it does not reproduce the entire post-BIOS state ([BIOS behaviour](https://www.smspower.org/Development/BIOSes)).
 - Not done: $FFFC bit 4 (cartridge RAM at $C000) and bit 7 (writes to the ROM), which the page says no known software uses; port $3E; the Codemasters, Korean and other mappers.
 
 ## The VDP of the Mark III
@@ -130,10 +131,14 @@ The SN76489 of the SG-1000 and the SC-3000, and the one in the VDP of the Mark I
 ## Playing
 
 ```
-sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] game.sg
+sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--pal] game.sg
 ```
 
 `emu/sega/play.fs` runs a game in a window with sound. The file is `.sg`, `.sc` or `.sms`, or a `.zip` with exactly one of them. The ending chooses the machine (`.sg` the SG-1000, `.sc` the SC-3000, `.sms` the Mark III / Master System); `--sg`, `--sc` and `--sms` choose it instead. `--pal` makes it a PAL machine (50 pictures a second), for European games that need one, such as Back to the Future Part III. An SG-1000 with the SK-1100 keyboard is the SC-3000 here (`--sc`). `INCLUDE emu/sega/play.fs` without an argument only loads the words: `ALSO SEGA S" game.sms" SEGA-PLAY`.
+
+`--model compat` selects the same configuration as the existing `.sms` or `--sms` path. An explicit choice overrides the file ending, including a `.sg` file inside a ZIP. Combining or repeating `--sg`, `--sc`, `--sms` and `--model` is an error. `--pal` changes only the video timing and may appear before or after the machine option.
+
+The model names `mark3`, `mark3-fm`, `sms-jp`, `sms-export-early` and `sms-export-late` are reserved but rejected as unimplemented at this stage. Separating the configuration does not add support for those machines yet.
 
 | Key | |
 |---|---|
@@ -152,6 +157,8 @@ sigma emu/sega/play.fs [--sg | --sc | --sms] [--pal] game.sg
 - The cartridge RAM of the Mark III goes to game.sav every 300 pictures when it has changed, before F5, and at the end.
 - The state (F11, F12; `emu/sega/state.fs`): one file for each game, game.state beside the game file (`OutRun (World).zip` gives `OutRun (World).state`); F11 writes over the one before. It holds the whole machine as it is between two pictures: the Z80 and its times, the RAM, the cartridge RAM, the mapper, the VDP (VRAM, registers, colour RAM, its times and the picture), the PSG, the pads and the ports. Its header gives the machine, NTSC or PAL, and the size and a sum of the cartridge, and F12 takes only a state of the same game on the same machine; the file is read whole before anything changes. The cartridge RAM comes back with the state, so the next game.sav holds the RAM of the state. F11 and F12 also work while stopped (F2). Each one prints a line in the terminal: "state saved", "state loaded", or why not; the game goes on as it was after an error. A file is written as game.state.new first and then renamed. About 105 KiB; its layout is that of the memory of `sigma` (cells of 8 bytes), so it is for this emulator only. On macOS, F11 may be taken by the system (show the desktop); use fn with it, or turn that off in the keyboard settings.
 - Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
+
+New state files use version 2 and check the model, I/O, VDP, FM, mapper, cartridge RAM capacity and boot policy as well as the existing identifiers. A separate version 1 reader accepts old files only for the original SG-1000, SC-3000 and SMS-compatible configurations. It does not convert them to other configurations. A failed load leaves the running machine unchanged. This state-format change does not convert `.sav` files.
 
 ### The SC-3000 keyboard
 
