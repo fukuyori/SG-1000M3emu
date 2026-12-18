@@ -43,7 +43,7 @@ VARIABLE IS-SC VARIABLE IS-SMS \ the machine running
 \ as it is when one of them is written. A bank past the end of the cartridge: the number is taken modulo the next
 \ power of 2, then modulo the number of banks. $FFFC bit 3 puts the cartridge RAM in slot 2, bit 2 its second
 \ 16 KiB. At power on $FFFC-$FFFF are 0, 0, 1, 2 (the 315-5235). Not done: $FFFC bit 4 (cartridge RAM at $C000),
-\ bit 7 (writes to the ROM); port $3E; the other mappers.
+\ bit 7 (writes to the ROM); port $3E; mappers other than Sega and Codemasters.
 \ The SG-1000 and the SC-3000 see the first 48 KiB of the cartridge at $0000-$BFFF, without a mapper. Chosen here,
 \ without a source on which cartridges had RAM where: a cartridge of 32 KiB or less has 16 KiB of RAM at
 \ $8000-$BFFF (the first 16 KiB of CART-RAM, not kept in a file).
@@ -62,18 +62,29 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
  CART-SIZE @ 16383 + 14 RSHIFT 1 MAX { count } 1 BEGIN DUP count < WHILE 2* REPEAT 1- AND count MOD ;
 : SHIFT ( -- n ) MAPPER C@ 3 AND CASE 0 OF 0 ENDOF 1 OF $18 ENDOF 2 OF $10 ENDOF 3 OF 8 ENDOF ENDCASE ;
 : BANK-AT ( slot -- host ) CELLS BANKS + @ 14 LSHIFT CART + ;
-: MAP-SLOTS ( -- )
+: MAP-SEGA-SLOTS ( -- )
  CART 0 4 MAP-ROM 0 BANK-AT 1024 + 4 60 MAP-ROM 1 BANK-AT 64 64 MAP-ROM
  MAPPER C@ 8 AND IF CART-RAM MAPPER C@ 4 AND 12 LSHIFT + 128 64 MAP-RAM -1 CART-RAM-USED !
  ELSE 2 BANK-AT 128 64 MAP-ROM THEN ;
+: MAP-CM-SLOTS ( -- ) \ Codemasters: all of slot 0 is banked; slot 1 bit 7 selects optional RAM
+ 3 0 DO I BANK-AT I 64 * 64 MAP-ROM LOOP
+ MAPPER-KIND @ 3 = MAPPER 2 + C@ 128 AND 0<> AND IF
+  CART-RAM 160 32 MAP-RAM -1 CART-RAM-USED ! THEN ;
+: MAP-SLOTS ( -- ) MAPPER-KIND @ 1 = IF MAP-SEGA-SLOTS ELSE MAP-CM-SLOTS THEN ;
+: CM-MAPPER! ( byte slot -- )
+ { value slot } value MAPPER slot 1+ + C!
+ value slot 1 = MAPPER-KIND @ 3 = AND IF 127 AND THEN BANK# BANKS slot CELLS + ! MAP-CM-SLOTS ;
 : MAPPER! ( byte register -- ) \ 0-3 for $FFFC-$FFFF
  TUCK MAPPER + C! IF 3 0 DO MAPPER I + 1+ C@ SHIFT + BANK# BANKS I CELLS + ! LOOP THEN MAP-SLOTS ;
 : SEGA-WRITE ( byte address -- ) \ writes that are not plain RAM: the cartridge, and $FF00-$FFFF on the Mark III
- DUP $C000 < IF 2DROP EXIT THEN 2DUP $1FFF AND WRAM + C! DUP $FFFC < IF 2DROP EXIT THEN $FFFC - MAPPER! ;
+ DUP $C000 < IF MAPPER-KIND @ 1 > IF 14 RSHIFT CM-MAPPER! ELSE 2DROP THEN EXIT THEN
+ 2DUP $1FFF AND WRAM + C! MAPPER-KIND @ 1 <> IF 2DROP EXIT THEN
+ DUP $FFFC < IF 2DROP EXIT THEN $FFFC - MAPPER! ;
 : MEMORY-MAP ( -- )
  BUS-RESET ['] SEGA-WRITE IO-WRITE-XT ! CART 0 192 MAP-ROM IS-SMS @ IF 8192 ELSE IS-SC @ IF 2048 ELSE 1024 THEN THEN { size }
  64 0 DO WRAM I 256 * size MOD + $C0 I + 1 MAP-RAM LOOP
  0 MAPPER C! 0 1 MAPPER + C! 1 2 MAPPER + C! 2 3 MAPPER + C! 0 BANKS ! 1 BANK# BANKS CELL+ ! 2 BANK# BANKS 2 CELLS + !
+ MAPPER-KIND @ 1 > IF 0 3 MAPPER + C! 0 BANKS 2 CELLS + ! THEN
  IS-SMS @ IF WRAM $1F00 + 255 1 MAP-ROM MAP-SLOTS EXIT THEN CART-SIZE @ 32768 > 0= IF CART-RAM 128 64 MAP-RAM THEN ;
 
 : PSG-WRITE ( byte -- ) CYCLES @ PSG-NOW PSG-WRITE-NOW ;
@@ -136,6 +147,7 @@ VARIABLE PAL? \ -1: a PAL machine, 313 lines of 228 T-states at 3546893 Hz (50 p
 : TV-TIMES ( -- ) PAL? @ IF 313 3546893 ELSE 262 3579545 THEN TO CPU-HZ DUP TO LINES LINE-T * TO FRAME-T ;
 : MACHINE-START ( -- ) \ power on with the cartridge in CART
  PROFILES-APPLY TV-TIMES IO-KIND @ 1 = IS-SC ! IO-KIND @ 2 = IS-SMS ! VDP-KIND @ 0<> SMS-VDP ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
+ MAPPER-KIND @ 3 = IF CART-RAM 8192 ERASE THEN \ reproducible power-on contents of volatile CM RAM; not an asserted physical value
  WRAM 8192 ERASE 0 CART-RAM-USED ! KEYS-UP 0 RESET-BUTTON ! $FF IO-CONTROL ! 0 MEMORY-CONTROL ! 0 H-LATCH ! LC-POWER IS-SMS @ 0= PSG-POWER 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES !
  IS-SMS @ IF $DFF0 R.SP ! THEN ; \ as the BIOS of the Master System (v1.3) leaves it: games of Europe need it
 : CART-CLEAR ( -- ) CART CART-LIMIT 255 FILL 49152 CART-SIZE ! CART-RAM 32768 ERASE ;
