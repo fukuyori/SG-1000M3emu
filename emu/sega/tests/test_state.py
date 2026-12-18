@@ -2,7 +2,7 @@
 in its list of what is left out. Run from the repository root: python3 emu/sega/tests/test_state.py"""
 import re, sys
 
-FILES = ['emu/6502/bus.fs', 'emu/z80/cpu.fs', 'emu/sega/tms9918.fs', 'emu/sega/mode4.fs', 'emu/sega/psg.fs',
+FILES = ['emu/6502/bus.fs', 'emu/z80/cpu.fs', 'emu/sega/profiles.fs', 'emu/sega/tms9918.fs', 'emu/sega/mode4.fs', 'emu/sega/psg.fs',
          'emu/sega/sega.fs', 'emu/sega/cartridge.fs']
 DEFINING = re.compile(r'(?:^|\s)(?:VARIABLE|2VARIABLE|CREATE|VALUE)\s+(\S+)')
 

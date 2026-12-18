@@ -236,6 +236,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  BAD-STATE OF ." the state file (.state beside the game) is not one of this version" ENDOF
  STATE-OTHER OF ." the state file is of another game, machine, or of NTSC / PAL" ENDOF
  NO-STATE OF ." no state saved yet (F11 saves one)" ENDOF
+ STATE-LEGACY OF ." legacy state requires the original SG-1000, SC-3000 or compat configuration" ENDOF
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
 : USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--pal] FILE   (.sg, .sc, .sms, or a ZIP with one)" CR
  ." The ending chooses the machine: .sg the SG-1000, .sc the SC-3000, .sms the Mark III / Master System." CR
