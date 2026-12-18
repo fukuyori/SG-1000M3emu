@@ -34,9 +34,6 @@ INCLUDE emu/sega/mode4.fs
 INCLUDE emu/sega/psg.fs
 
 VARIABLE KIND \ the machine of the next MACHINE-START: 0 the SG-1000, 1 the SC-3000, 2 the Mark III
-: SG-1000 ( -- ) 0 KIND ! ;
-: SC-3000 ( -- ) 1 KIND ! ;
-: MARK-III ( -- ) 2 KIND ! ;
 VARIABLE IS-SC VARIABLE IS-SMS \ the machine running
 
 \ ---- Memory
@@ -53,6 +50,10 @@ VARIABLE IS-SC VARIABLE IS-SMS \ the machine running
 1048576 CONSTANT CART-LIMIT
 CREATE CART CART-LIMIT ALLOT \ the cartridge; $FF where it has nothing
 VARIABLE CART-SIZE \ in bytes, from 16 KiB up
+INCLUDE emu/sega/profiles.fs
+: SG-1000 ( -- ) 0 KIND ! ;
+: SC-3000 ( -- ) 1 KIND ! ;
+: MARK-III ( -- ) 2 KIND ! ;
 CREATE WRAM 8192 ALLOT
 CREATE CART-RAM 32768 ALLOT VARIABLE CART-RAM-USED \ -1 once the game put it in slot 2
 CREATE MAPPER 4 ALLOT \ $FFFC-$FFFF as written
@@ -134,7 +135,7 @@ VARIABLE FRAMES \ pictures since POWER
 VARIABLE PAL? \ -1: a PAL machine, 313 lines of 228 T-states at 3546893 Hz (50 pictures a second); taken at power on
 : TV-TIMES ( -- ) PAL? @ IF 313 3546893 ELSE 262 3579545 THEN TO CPU-HZ DUP TO LINES LINE-T * TO FRAME-T ;
 : MACHINE-START ( -- ) \ power on with the cartridge in CART
- TV-TIMES KIND @ 1 = IS-SC ! KIND @ 2 = DUP IS-SMS ! SMS-VDP ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
+ PROFILES-APPLY TV-TIMES IO-KIND @ 1 = IS-SC ! IO-KIND @ 2 = IS-SMS ! VDP-KIND @ 0<> SMS-VDP ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
  WRAM 8192 ERASE 0 CART-RAM-USED ! KEYS-UP 0 RESET-BUTTON ! $FF IO-CONTROL ! 0 MEMORY-CONTROL ! 0 H-LATCH ! LC-POWER IS-SMS @ 0= PSG-POWER 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES !
  IS-SMS @ IF $DFF0 R.SP ! THEN ; \ as the BIOS of the Master System (v1.3) leaves it: games of Europe need it
 : CART-CLEAR ( -- ) CART CART-LIMIT 255 FILL 49152 CART-SIZE ! CART-RAM 32768 ERASE ;
