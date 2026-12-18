@@ -1,5 +1,59 @@
 # 引継ぎ
 
+## 今回の停止位置（2026-12-18、方針A確定後）
+
+レモンの最新指示は「Aとするが、ここで引き継ぎを作成して」。ここで実装を止めた。再開の依頼があるまでは次のコード変更へ進まない。ロクがメインを担当し、報告は日本語でレモンと呼ぶ。
+
+### 決定事項
+
+- 既存の`.sms`・`--sms`の動作を維持する。新機種は別指定とし、未実装の実機プリセットを黙って既存機へ置き換えない。
+- 旧`.state`は、それを表現できる従来構成だけに読み込む。別構成への変換はしない。`.sav`は別に保護する。
+- Codemastersの8 KiB揮発RAMは実装済み。無効化・再有効化では保持、電源入れ直しでは消去、`.state`で保存・復元、`.sav`は読み書きしない。GG本体の対応は含まない。
+- **VDP方針Aは承認済み**：通常の192／224行とPAL240を先行。画面途中で高さを変えた場合は次フレーム反映という近似にする。NTSC240は未対応と明示する。これは実機のラッチ時刻が判明したという意味ではない。高さ以外の既存更新時刻までフレーム単位へ変えない。
+
+### 実装・検証済みの範囲
+
+段階0〜2（3186・3187・3188）は完了。直近の実装は852b623（マッパー）とe114190（CLI・セーブ保護）、統合試験と説明は460b2aa。[段階2の詳細](MASTER_SYSTEM_STAGE2.md)を参照。
+
+| 最後に実行した試験 | 結果 |
+|---|---|
+| `sigma emu/sega/tests/run-mappers.fs` | 41件、失敗0 |
+| `python emu/sega/tests/test_mapper_state.py $sigmaExe` | 20件、失敗0 |
+| `sigma emu/sega/tests/run-play.fs` | 335件、失敗0 |
+| `python emu/sega/tests/test_cart.py $sigmaExe` | 21件、失敗0 |
+| `python emu/sega/tests/test_state_compat.py $sigmaExe` | 180件、失敗0 |
+| `python emu/sega/tests/test_state.py` | 163変数等、欠落0 |
+| `python emu/sega/tests/compare_sega.py $sigmaExe 64 1 6` | 64プログラム×6フレーム、差異0 |
+
+`$sigmaExe = 'C:\Program Files\FORTH Sigma\sigma.exe'`。製品表記0.15.3、SHA-256は[基準結果](MASTER_SYSTEM_BASELINE.md)。PowerShellから実行する。上記は段階2の実行結果であり、今回の引き継ぎ文書更新で再実行したものではない。
+
+現在の実装は最大192行、保存形式2。`--model compat`と`--mapper sega|codemasters|codemasters-ram`が使用可能。`--model sms-export-late`等はまだ未実装として拒否する。DISPLAY-LINES、PICTURE-BYTES、保存形式3、内部実験モデル4/5は設計案であり、コードには存在しない。
+
+### 再開時の順序
+
+1. `git status`、現在のリモート、tqueの題名・親子関係・依存を確認する。番号は振り直される場合がある。引き継ぎ前のHEADは494ed1e（調査文書のみ）、実装は段階2の状態。今回の引き継ぎコミット・リモート照合はtque 3214に記録する。
+2. [VDP仕様](MASTER_SYSTEM_VDP_SPEC.md)と[出力・状態移行設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)を読む。子3208の仕様・範囲はAで確定、3209の設計は完了。段階3の親3189は未完了のまま。
+3. **次の着手は3210と3211**。3210はtms9918.fs／mode4.fs、3211はprofiles・sega・play・stateと補助出力を担当する案。担当ファイルと語のインターフェースを先に合わせる。並行作業のtque更新・完了・Git操作はメインだけが行う。
+4. 3212で独立した境界期待値、Pythonモデル、旧状態移行、描画・PPM・replay、CLIを統合検証する。その後に段階3を完了し、段階4以降へ進む。再開前の23:00という終了予定は引き継がず、再開時に見積もり直す。
+
+### 実装時の注意と未確認事項
+
+- 従来互換VDP1に新しいR3/R4/R6マスクを黙って適用しない。後期VDP2、追加マスクを適用する厳密early用VDP3を分ける案。3は別の実在チップではなく、再現範囲の識別。
+- PIXELSは最大256×240＝61440バイト、表示と転送は有効高さ分とする案。現在の49152固定を一括置換しない。ROM容量・ポート境界にも同じ数字がある。
+- 新しい保存形式3を導入する場合、v1とv2は固定の旧bodyで読む。**v2には既にCM／CMramが存在する**ので、v1用のPROFILE-LEGACY?を流用して誤拒否しない。旧状態のLC・NEXT-LINE・時刻を、新ラッチ初期化で上書きしない。
+- NTSC240の同期乱れの厳密再現、途中変更の実機ラッチ時刻は未解決のまま対象外。近似であることを説明と結果に残す。
+- 実機、実音・入力、変更後の速度、全75本の長時間プレイ、公開VDP試験の全項目は直近の変更では未確認。Micro Machines等の実ゲームで224行の結果を得たとは報告しない。
+- `roms/MasterSystemDemo`の5 ZIPは追加の試験資料。4本はタイトル／メニューを目視確認、4 MiB試験は現上限1 MiBで拒否。全試験合格ではない。[確認結果](MASTER_SYSTEM_DEMO_BASELINE.md)。元のゲーム75本と混ぜて数えない。
+- Super Boy IIIは$0000〜$0003への未処理バンク書き込みを採取済みだが、方式の完全特定と解消は未確認。韓国製マッパーは段階6の残件。上限超過の既存複数ゲームROMは現在2 MiBで、追加の4 MiB診断ROMとは別物。
+- 私的一覧・ログ・画面は`.work/mastersystem-stage0/`、`mastersystem-stage1/`、`mastersystem-stage2/`、`mastersystem-demo/`等。Git除外なので別チェックアウトにはない。ROM本体と私的成果物をGitHubへ入れない。
+- 配布用はscripts/build-release.ps1とsign.ps1が存在。Inno Setupインストーラー作成用は未作成。今後の配布作業では-SignとCODESIGN_CERT、実行ファイル・インストーラー・アンインストーラーの署名が必要。版更新時は[チェックリスト](version-update-checklist.md)を使う。今回ビルド・パッケージ・タグ・リリースは実施しない。
+
+### 継続時の運用
+
+開始時にタスク番号・名前・終了予定を表示し、予定変更も知らせる。進捗はautoで数値を手入力しない。30分以上を見込む場合は子へ分割し、並行可能なものには[P]を付けて分担する。判断が必要なら概要・選択肢・説明・推奨を揃えて確認し、Queued follow-up inputsは使わない。
+
+タスクごとの検証後のコミット・プッシュ・リモート確認・tque記録はレモンから許可済み。タグ・リリースは別途の明示依頼が必要。他エミュレーターのソースは許可なく参照しない。外部・リポジトリ外へのアクセスは現セッションの許可と、指定済み参照先の範囲を確認して扱う。
+
 ## マスターシステム拡張（2026-12-18）
 
 - 追加計画は[MASTER_SYSTEM_PLAN.md](MASTER_SYSTEM_PLAN.md)、親tque 1810、段階0〜6は3186〜3192。番号は作業時に題名と親子関係を確認する。
@@ -11,7 +65,7 @@
 - 段階1：[実装・試験結果](MASTER_SYSTEM_STAGE1.md)。profiles.fs、--model compat、新state v2とv1専用読込を追加。旧.sms/--smsは維持。新実機プリセットはまだ起動を拒否する。run-play317件、旧状態互換180件、cart21件成功、比較64プログラム差異0、coverage162欠落0。機種設定4faf49d・状態保存9a6f985はpush/remote一致確認済み。
 - レモンの「実装したい」により8 KiBカートリッジRAMも今回実装。段階2（3188、子3204〜3206）は[実装・検証記録](MASTER_SYSTEM_STAGE2.md)参照。--mapper codemasters/codemasters-ram、ROM0/1/0、RAMのON/OFF保持と電源時消去、.state復元、既存.sav保護。41件のマッパー・20件の状態/セーブ試験、統合335件、旧状態180件、cart21件成功、比較64プログラム差異0、coverage163欠落0。mapper852b623・CLI/セーブe114190はpush/remote一致確認済み。
 - 追加提供のroms/MasterSystemDemo 5本は[基準確認](MASTER_SYSTEM_DEMO_BASELINE.md)。4本は起動画面を確認、4MiB試験は現上限で拒否。各試験項目の合格や実音の確認ではない。次は段階3（3189）、後期VDPと表示行数。
-- 段階3の調査：[VDP仕様](MASTER_SYSTEM_VDP_SPEC.md)、[出力・旧状態設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)。子3208のNTSC240/途中変更は方針確認待ち、3210/3211のコードは未着手。近似を黙って実機仕様にしない。旧compatはVDP1に保持、厳密earlyの新マスクはVDP3へ分ける案。旧v2のCM状態も移行対象とし、v1専用のlegacy判定で誤拒否しない。
+- 段階3の調査：[VDP仕様](MASTER_SYSTEM_VDP_SPEC.md)、[出力・旧状態設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)。方針Aを承認済み、3210/3211のコードは未着手。利用者の「ここで引き継ぎ」に従って停止。近似を実機仕様と混同せず、旧v2のCM状態も維持する。
 
 ## 初期開発の記録
 
