@@ -1,5 +1,7 @@
 # セガ SG-1000・SC-3000・マークIII／マスターシステムのエミュレーターの計画
 
+本書は初期開発の計画です。追加のマスターシステム互換性拡張は [MASTER_SYSTEM_PLAN.md](MASTER_SYSTEM_PLAN.md)（2026-12-18、計画案）を参照してください。
+
 **このリポジトリ（SG-1000M3emu）で作る**（利用者の決定、2026-12-11）。Windows では `D:\home\source\forth\SG-1000M3`、Linux では `/home/fuk/source/forth/SG-1000M3`。ForthSigma（https://github.com/fukuyori/ForthSigma）の `sigma`（0.15.1 以降の全部入り）で動かす。必要なものは ForthSigma から写した（下の「写したもの」）。
 
 ## Context（なぜ行うか）
