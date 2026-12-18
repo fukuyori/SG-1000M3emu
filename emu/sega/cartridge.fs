@@ -8,6 +8,7 @@
 \   it in slot 2 (no header says whether a cartridge has a battery). The file holds just these bytes; one of
 \   another size is not used, and stays as it is.
 \ - The name of game.state (state.fs) is kept for every machine.
+\ - CHOOSE-MAPPER overrides the SMS mapper. Codemasters RAM is volatile: no .sav is read or written.
 REQUIRE-EXTENSION \ ZIP-OPEN and its words
 BASE @ DECIMAL ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS
 -4610 CONSTANT NOT-A-GAME   \ not .sg, .sc, .sms or .zip
@@ -17,9 +18,11 @@ BASE @ DECIMAL ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS
 -514 CONSTANT NO-FILE \ of OPEN-FILE
 VARIABLE CHOSEN-KIND -1 CHOSEN-KIND ! \ -1: by the ending of the file
 VARIABLE CHOSEN-MODEL -1 CHOSEN-MODEL ! \ -1 by the ending; 0 explicitly selects SMS compat
+VARIABLE CHOSEN-MAPPER -1 CHOSEN-MAPPER ! \ file-loading override, not running hardware state
 : CHOOSE-KIND ( kind -- ) CHOSEN-KIND ! ;
 : CHOOSE-MODEL ( model -- ) DUP MODEL-CHECK DUP CHOSEN-MODEL ! DROP 2 CHOOSE-KIND ;
-: CHOICES-RESET ( -- ) -1 CHOOSE-KIND -1 CHOSEN-MODEL ! ;
+: CHOOSE-MAPPER ( mapper -- ) DUP MAPPER-CHECK CHOSEN-MAPPER ! ;
+: CHOICES-RESET ( -- ) -1 CHOOSE-KIND -1 CHOSEN-MODEL ! -1 CHOSEN-MAPPER ! ;
 
 : LETTER= ( char char -- flag ) OVER - DUP 0= SWAP ABS 32 = ROT 32 OR [CHAR] a [CHAR] z 1+ WITHIN AND OR ;
 : ENDS? { a n b m -- flag } \ a n ends with b m, case ignored
@@ -59,11 +62,13 @@ CREATE NEXT-STATE 1024 ALLOT VARIABLE NEXT-STATE#
 : CARTRIDGE! ( c-addr u kind -- ) \ checks the game and reads its save; only then replaces the game
  CHOSEN-KIND @ 0< 0= IF DROP CHOSEN-KIND @ THEN { machine } \ a local named kind would hide KIND
  CHOSEN-MODEL @ 0< 0= IF CHOSEN-MODEL @ MODEL-CHECK machine 2 <> IF MODEL-UNAVAILABLE THROW THEN THEN
+ CHOSEN-MAPPER @ 0< 0= IF CHOSEN-MAPPER @ MAPPER-CHECK machine 2 <> IF BAD-MAPPER THROW THEN THEN
+ machine 2 = IF CHOSEN-MAPPER @ 0< IF 1 ELSE CHOSEN-MAPPER @ THEN ELSE 0 THEN { mapper }
  DUP 16384 MOD 512 = IF 512 /STRING THEN
  DUP 0= IF NOT-A-GAME THROW THEN DUP machine 2 = IF CART-LIMIT ELSE 49152 THEN > IF TOO-LARGE THROW THEN
  LOADED-RAM SAVE-SIZE ERASE 0 NEXT-FILE# ! GAME-A @ GAME-N @ NEXT-STATE S" .state" ENDING> NEXT-STATE# !
- machine 2 = IF GAME-A @ GAME-N @ NEXT-FILE SAVE-NAME> NEXT-FILE# ! NEXT-FILE NEXT-FILE# @ SAVE-READ THEN
- CART-CLEAR TUCK CART SWAP MOVE CART-SIZE ! machine KIND ! 0 MODEL-ID !
+ mapper 1 = IF GAME-A @ GAME-N @ NEXT-FILE SAVE-NAME> NEXT-FILE# ! NEXT-FILE NEXT-FILE# @ SAVE-READ THEN
+ CART-CLEAR TUCK CART SWAP MOVE CART-SIZE ! machine KIND ! 0 MODEL-ID ! mapper MAPPER-KIND !
  NEXT-FILE SAVE-FILE 1024 MOVE NEXT-FILE# @ SAVE-FILE# ! 0 RAM-LOADED ! NEXT-STATE STATE-FILE 1024 MOVE NEXT-STATE# @ STATE-FILE# !
  LOADED-RAM CART-RAM SAVE-SIZE MOVE LOADED-RAM SAVED-RAM SAVE-SIZE MOVE ;
 
@@ -98,7 +103,7 @@ VARIABLE ZIP-KIND
  IF a n DELETE-FILE DROP BAD-SAVE THROW THEN
  a n SAVE-NAME RENAME-FILE THROW CART-RAM SAVED-RAM SAVE-SIZE MOVE ;
 : SAVE-STORE ( -- ) \ when the game has used the RAM (or a state was loaded) and it has changed
- SAVE-FILE# @ 0<> CART-RAM-USED @ RAM-LOADED @ OR AND IF CART-RAM SAVE-SIZE SAVED-RAM SAVE-SIZE COMPARE IF SAVE-WRITE THEN THEN ;
+ MAPPER-KIND @ 1 = SAVE-FILE# @ 0<> AND CART-RAM-USED @ RAM-LOADED @ OR AND IF CART-RAM SAVE-SIZE SAVED-RAM SAVE-SIZE COMPARE IF SAVE-WRITE THEN THEN ;
 
 : LOAD-GAME ( c-addr u -- ) \ the game and its saved RAM, then MACHINE-START; after an error the game before stays
  2DUP GAME-N ! GAME-A ! 2DUP ZIP-FILE? IF LOAD-ZIP ELSE LOAD-FILE THEN ;

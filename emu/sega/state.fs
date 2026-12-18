@@ -21,6 +21,7 @@
 \   - tables that never change, and what the Z80 uses while it makes them: EXPAND EXPAND-R LEVELS LEGACY SZ-FLAGS
 \     SZP-FLAGS INC-FLAGS DEC-FLAGS ADD-FLAGS SUB-FLAGS MAIN-OPS CB-OPS ED-OPS DD-OPS FD-OPS XCB-OPS OPS HL-VAR INDEXED.
 \   The pads, the keys and the reset button are read again before each picture, but are kept so the state is whole.
+\ CHOSEN-MAPPER is also a loader override, not the running machine state.
 BASE @ DECIMAL ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS
 -4615 CONSTANT BAD-STATE  \ not a state file of this version
 -4616 CONSTANT STATE-OTHER \ a state of another game or machine

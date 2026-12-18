@@ -233,16 +233,23 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  BAD-SETTING OF ." invalid option or setting; use --help" ENDOF
  MODEL-UNAVAILABLE OF ." this model is not implemented; use --model compat for the existing machine" ENDOF
  UNKNOWN-MODEL OF ." unknown model name; use --help" ENDOF
+ UNKNOWN-MAPPER OF ." unknown mapper name; use --help" ENDOF
+ BAD-MAPPER OF ." this mapper requires an SMS-compatible machine" ENDOF
  BAD-STATE OF ." the state file (.state beside the game) is not one of this version" ENDOF
  STATE-OTHER OF ." the state file is of another game, machine, or of NTSC / PAL" ENDOF
  NO-STATE OF ." no state saved yet (F11 saves one)" ENDOF
  STATE-LEGACY OF ." legacy state requires the original SG-1000, SC-3000 or compat configuration" ENDOF
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
-: USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--pal] FILE   (.sg, .sc, .sms, or a ZIP with one)" CR
+: MAPPER-USAGE ( -- )
+ ." --mapper sega (default for SMS), codemasters, or codemasters-ram (8 KiB volatile RAM)." CR
+ ." Mapper overrides require SMS; Codemasters RAM is kept in .state, not .sav." CR ;
+: USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--mapper NAME] [--pal] FILE" CR
+ ." FILE: .sg, .sc, .sms, or a ZIP with one." CR
  ." The ending chooses the machine: .sg the SG-1000, .sc the SC-3000, .sms the Mark III / Master System." CR
  ." --sg, --sc and --sms choose it instead. --pal: a PAL machine, 50 pictures a second." CR
  ." --model compat selects the existing SMS-compatible machine, including with another file ending." CR
  ." Reserved models (not implemented): mark3, mark3-fm, sms-jp, sms-export-early, sms-export-late." CR
+ MAPPER-USAGE
  ." Pad 1: arrows, Z = button 1, X = button 2, and the first gamepad; pad 2: the second gamepad." CR
  ." Enter or F3 = pause button (on the SC-3000 only F3: the RESET key), F4 = reset button of the Master System," CR
  ." F2 = stop, F5 = power on again, F11 = save the state, F12 = load it again, Esc = quit." CR
@@ -250,6 +257,8 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
 : ONCE ( flag -- ) IF BAD-SETTING THROW THEN ; \ an option given twice
 : OPTION? ( c-addr u -- flag ) \ an option, taken; each kind of option at most once
  2DUP S" --pal" COMPARE 0= IF 2DROP PAL? @ ONCE TRUE PAL? ! TRUE EXIT THEN
+ 2DUP S" --mapper" COMPARE 0= IF 2DROP CHOSEN-MAPPER @ 0< 0= ONCE
+  NEXT-ARG DUP 0= IF 2DROP BAD-SETTING THROW THEN MAPPER-NAME CHOOSE-MAPPER TRUE EXIT THEN
  2DUP S" --model" COMPARE 0= IF 2DROP CHOSEN-KIND @ 0< 0= ONCE
   NEXT-ARG DUP 0= IF 2DROP BAD-SETTING THROW THEN MODEL-NAME CHOOSE-MODEL TRUE EXIT THEN
  2DUP 3 MIN S" --s" COMPARE 0= CHOSEN-KIND @ 0< 0= AND ONCE
