@@ -312,6 +312,22 @@ VARIABLE T-TOLD VARIABLE T-TOLD-ERROR
  NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --sg" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model and --sg" CHECK
  NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --sc" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model and --sc" CHECK
  NO-ARGS S" --model" ARG+ S" compat" ARG+ S" --model" ARG+ S" compat" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --model twice" CHECK
+ NO-ARGS S" --sms" ARG+ S" --mapper" ARG+ S" codemasters" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" explicit Codemasters mapper" CHECK
+ MAPPER-KIND @ 2 S" explicit Codemasters selected" CHECK CART-RAM-SIZE @ 0 S" Codemasters ROM only capacity" CHECK
+ NO-ARGS S" --mapper" ARG+ S" codemasters-ram" ARG+ S" --model" ARG+ S" compat" ARG+ S" --pal" ARG+ S" sega-test.zip" ARG+ 10 COMMAND-TRY 0 S" mapper model PAL and ZIP" CHECK
+ MAPPER-KIND @ 3 S" explicit Codemasters RAM selected" CHECK CART-RAM-SIZE @ 8192 S" Codemasters RAM capacity" CHECK
+ LINES 313 S" Codemasters PAL selection" CHECK
+ NO-ARGS S" --sms" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" SMS after Codemasters" CHECK
+ MAPPER-KIND @ 1 S" mapper choice does not stay" CHECK
+ NO-ARGS S" --mapper" ARG+ S" sega" ARG+ S" --sms" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" explicit Sega mapper" CHECK
+ MAPPER-KIND @ 1 S" explicit Sega selected" CHECK
+ NO-ARGS S" --mapper" ARG+ 10 COMMAND-TRY BAD-SETTING S" --mapper without name" CHECK
+ NO-ARGS S" --mapper" ARG+ S" codemasters" ARG+ 10 COMMAND-TRY BAD-SETTING S" --mapper without file" CHECK
+ NO-ARGS S" --mapper" ARG+ S" unknown" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY UNKNOWN-MAPPER S" unknown mapper" CHECK
+ NO-ARGS S" --mapper" ARG+ S" sega" ARG+ S" --mapper" ARG+ S" sega" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-SETTING S" --mapper twice" CHECK
+ NO-ARGS S" --mapper" ARG+ S" codemasters" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-MAPPER S" mapper cannot turn SG into SMS" CHECK
+ NO-ARGS S" --sg" ARG+ S" --mapper" ARG+ S" codemasters" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-MAPPER S" SG with mapper" CHECK
+ NO-ARGS S" --mapper" ARG+ S" codemasters-ram" ARG+ S" --sc" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY BAD-MAPPER S" SC with mapper" CHECK
  NO-ARGS S" --sg" ARG+ S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" --sg FILE" CHECK KIND @ 0 S" --sg: SG-1000" CHECK
  NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE again" CHECK KIND @ 0 S" the choice does not stay" CHECK
  NO-ARGS S" --sc" ARG+ 10 COMMAND-TRY BAD-SETTING S" --sc without a file" CHECK

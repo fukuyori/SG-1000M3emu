@@ -1,6 +1,6 @@
 # マスターシステム互換性拡張計画
 
-作成日：2026-12-18。状態：段階0・段階1が完了。段階1の実装と検証は[MASTER_SYSTEM_STAGE1.md](MASTER_SYSTEM_STAGE1.md)。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、変更前の試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
+作成日：2026-12-18。状態：段階0〜2が完了。段階1は[MASTER_SYSTEM_STAGE1.md](MASTER_SYSTEM_STAGE1.md)、段階2は[MASTER_SYSTEM_STAGE2.md](MASTER_SYSTEM_STAGE2.md)に実装と検証を記録した。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、変更前の試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
 
 段階0で未特定のROM要件、未確認の実機初期状態、未実施の公開試験は各文書に残した。未知の項目を解決済みとはせず、段階1の設定分離に必要な製品方針と識別方法が確定したことを完了の根拠とする。実機プリセットを有効にする前に、その構成の技術残件を解決する。
 
@@ -94,7 +94,7 @@
 作業：
 
 - $0000・$4000・$8000とミラーへの書き込み、初期バンク、先頭1 KiBも切り替わる動作を実装する。
-- Ernie Els Golfの追加8 KiB RAMと部分的なROM／RAM割り当てを実装する。
+- GG版Ernie Els Golfを回路例とする追加8 KiB揮発RAMと部分的なROM／RAM割り当てを実装する。ゲーム自体の対応は含めない。
 - カートリッジRAM容量と保存形式を分離する。既存の32 KiBセーブを破壊せず、サイズの違うファイルを黙って上書きしない。
 - 手動指定を試験可能にし、自動判定は検証済みの根拠があるものに限定する。
 

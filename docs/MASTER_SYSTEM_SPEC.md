@@ -43,7 +43,7 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--pal] FILE
 
 実装時は実際の`--help`、重複指定、`.zip`、拡張子と明示設定が異なるケースを試験する。
 
-段階1では設定を分離して`--model compat`を提供する。実機プリセットは設定表として用意するが、必要なVDP・I/O・音源を実装するまでCLIからは明示的に拒否する。未実装の構成で既存コードを動かして対応済みと表示しない。VDP型などの派生設定と旧形式の保存部品を混ぜず、設定は新状態ヘッダーへ保存する。
+段階1では設定を分離して`--model compat`を提供した。段階2では`--mapper sega|codemasters|codemasters-ram`を追加し、SMSの無指定はセガのまま維持した。CodemastersのRAMは揮発性として.stateに保存し、.savは読み書きしない。実機プリセットは、必要なVDP・I/O・音源を実装するまでCLIから明示的に拒否する。VDP型などの派生設定は新状態ヘッダーで照合する。
 
 ## BIOSなしの起動
 

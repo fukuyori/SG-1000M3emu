@@ -13,6 +13,7 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | `LOAD-GAME` | ( c-addr u -- ) Load a game file and its save file (`emu/sega/cartridge.fs`); then `MACHINE-START` |
 | `CHOOSE-KIND` | ( kind -- ) 0, 1 or 2 to choose the machine, -1 to go by the ending of the file |
 | `CHOOSE-MODEL`, `CHOICES-RESET` | `0 CHOOSE-MODEL` selects the existing SMS-compatible configuration. `CHOICES-RESET` clears machine and model overrides for file loading |
+| `CHOOSE-MAPPER` | ( mapper -- ) 1 Sega, 2 Codemasters, 3 Codemasters with 8 KiB volatile RAM; SMS loading only. `CHOICES-RESET` clears it |
 | `SAVE-STORE` | Write the cartridge RAM to game.sav when it has changed |
 | `STATE-SAVE`, `STATE-LOAD` | Write the whole state of the machine to game.state, and take it back (`emu/sega/state.fs`) |
 | `MACHINE-START` | Power on with the cartridge in `CART` |
@@ -64,16 +65,18 @@ From the TI data sheet (1982) and Sean Young's "TMS9918A" (SMS Power). Where the
 - SG-1000 and SC-3000: the cartridge at $0000-$BFFF, without a mapper.
   - Chosen here, because no source says which cartridges had RAM where: a cartridge of 32 KiB or less has 16 KiB of RAM at $8000-$BFFF. A game without RAM does not normally use those addresses.
   - BASIC Level III B (32 KiB of RAM) may need more than this.
-- Mark III: the Sega mapper (SMS Power, "Mappers"), on every cartridge.
+- Mark III: the Sega mapper (SMS Power, "Mappers") is the default. Use `--mapper` to choose another mapper explicitly.
   - $FFFD-$FFFF choose the 16 KiB banks of slots 0-2; the first 1 KiB always stays the start of the cartridge. They are written to the RAM too.
   - $FFFC bits 1-0 add $18, $10 or $08 to the banks. The shift takes effect at the next write to any of $FFFD-$FFFF, and then on all three slots.
   - A bank past the end is taken modulo the next power of 2 (SMS Power), then modulo the number of banks (chosen here, for sizes that are not a power of 2).
   - $FFFC bit 3 puts 16 KiB of the 32 KiB of cartridge RAM in slot 2, and bit 2 chooses which.
   - At power on $FFFC-$FFFF are 0, 0, 1, 2, as on the 315-5235.
-- The cartridge RAM of the Mark III is kept in game.sav beside the game, once the game has put it in slot 2. No header says whether a cartridge has a battery. A file of another size is not used and stays as it is, even one that appears while the game runs. A new file is written first and then renamed, as on the NES.
+- Sega cartridge RAM is kept in game.sav beside the game, once the game has put it in slot 2. No header says whether a cartridge has a battery. A file of another size is not used and stays as it is, even one that appears while the game runs. A new file is written first and then renamed, as on the NES.
 - A game that cannot be loaded (its file, its size, or its save) changes nothing: the game before goes on.
 - No BIOS is run. The Mark III has none. The Master System BIOS v1.3 leaves the value of $3E at RAM address $C000, but does not initialise the paging registers. The mapper values above are the power-on defaults of the 315-5235. The compatibility configuration sets SP to $DFF0 but clears RAM, including $C000; it does not reproduce the entire post-BIOS state ([BIOS behaviour](https://www.smspower.org/Development/BIOSes)).
-- Not done: $FFFC bit 4 (cartridge RAM at $C000) and bit 7 (writes to the ROM), which the page says no known software uses; port $3E; the Codemasters, Korean and other mappers.
+- Codemasters: `--mapper codemasters` switches all three 16 KiB slots, including the first 1 KiB. Initial banks are 0, 1, 0. Writes anywhere in a ROM slot select its bank. $FFFC-$FFFF are ordinary work RAM.
+- `--mapper codemasters-ram` adds 8 KiB of RAM at $A000-$BFFF when bit 7 of the slot 1 register is set. $8000-$9FFF remains ROM. Disabling and enabling RAM retains its contents; F5 clears it to zero. Zero is an initialisation policy, not a measured hardware power-on value. The RAM is saved in `.state`; no `.sav` is read or written. This implements the circuit used by the GG version of Ernie Els Golf, not the Game Gear itself.
+- Not done: $FFFC bits 4 and 7, port $3E, Korean and other mappers. There is no automatic Codemasters detection based on a filename or ROM size.
 
 ## The VDP of the Mark III
 
@@ -131,7 +134,7 @@ The SN76489 of the SG-1000 and the SC-3000, and the one in the VDP of the Mark I
 ## Playing
 
 ```
-sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--pal] game.sg
+sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [--pal] game.sg
 ```
 
 `emu/sega/play.fs` runs a game in a window with sound. The file is `.sg`, `.sc` or `.sms`, or a `.zip` with exactly one of them. The ending chooses the machine (`.sg` the SG-1000, `.sc` the SC-3000, `.sms` the Mark III / Master System); `--sg`, `--sc` and `--sms` choose it instead. `--pal` makes it a PAL machine (50 pictures a second), for European games that need one, such as Back to the Future Part III. An SG-1000 with the SK-1100 keyboard is the SC-3000 here (`--sc`). `INCLUDE emu/sega/play.fs` without an argument only loads the words: `ALSO SEGA S" game.sms" SEGA-PLAY`.
@@ -140,6 +143,8 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--pal] game.sg
 
 The model names `mark3`, `mark3-fm`, `sms-jp`, `sms-export-early` and `sms-export-late` are reserved but rejected as unimplemented at this stage. Separating the configuration does not add support for those machines yet.
 
+`--mapper NAME` accepts `sega`, `codemasters` and `codemasters-ram`. It requires an SMS-compatible machine; SG and SC combinations are errors. The SMS default remains Sega, and a choice does not carry over to the next game. Example: `sigma emu/sega/play.fs --mapper codemasters-ram game.sms`. Later VDP features needed by some Codemasters games are still unimplemented.
+
 | Key | |
 |---|---|
 | Arrows | Pad 1: the directions. On the SC-3000 they are also the cursor keys |
@@ -147,14 +152,14 @@ The model names `mark3`, `mark3-fm`, `sms-jp`, `sms-export-early` and `sms-expor
 | Enter, F3 | The pause button (the NMI). On the SC-3000 only F3: its RESET key |
 | F4 | The reset button of the Master System, while held (Mark III only) |
 | F2 | Stop and go on |
-| F5 | Power on again (the cartridge and its RAM stay) |
+| F5 | Power on again. Sega cartridge RAM stays; Codemasters volatile RAM is cleared |
 | F11 | Save the state of the machine to game.state beside the game |
 | F12 | Load the state from game.state: the game goes on from where F11 was pressed |
 | Esc, the close button | Quit |
 
 - Gamepads: the first is pad 1 (with the keys), the second pad 2. On a pad of the standard layout, button 1 is the lower or the left button (south, west), button 2 the right or the upper one (east, north), and start is the pause button. On other pads button 1 is button 0 or 3, button 2 is 1 or 2, and start 9 or 11. The stick, the cross and the hat all give the directions; both sides at once count as neither.
 - Speed: the sound sets it, as in the ZX Spectrum player of ForthSigma. A picture is 59736 T-states of 3579545 Hz (16688 us, 59.92 a second), with about 801 samples of 48 kHz; in PAL 71364 T-states of 3546893 Hz (20120 us, 49.70 a second), about 966 samples. After each picture the player waits while the stream holds more than 2400 samples (50 ms), at most 34 ms. Without a sound device it keeps to the clock. A slow computer shows at least every third picture.
-- The cartridge RAM of the Mark III goes to game.sav every 300 pictures when it has changed, before F5, and at the end.
+- Sega cartridge RAM goes to game.sav every 300 pictures when it has changed, before F5, and at the end.
 - The state (F11, F12; `emu/sega/state.fs`): one file for each game, game.state beside the game file (`OutRun (World).zip` gives `OutRun (World).state`); F11 writes over the one before. It holds the whole machine as it is between two pictures: the Z80 and its times, the RAM, the cartridge RAM, the mapper, the VDP (VRAM, registers, colour RAM, its times and the picture), the PSG, the pads and the ports. Its header gives the machine, NTSC or PAL, and the size and a sum of the cartridge, and F12 takes only a state of the same game on the same machine; the file is read whole before anything changes. The cartridge RAM comes back with the state, so the next game.sav holds the RAM of the state. F11 and F12 also work while stopped (F2). Each one prints a line in the terminal: "state saved", "state loaded", or why not; the game goes on as it was after an error. A file is written as game.state.new first and then renamed. About 105 KiB; its layout is that of the memory of `sigma` (cells of 8 bytes), so it is for this emulator only. On macOS, F11 may be taken by the system (show the desktop); use fn with it, or turn that off in the keyboard settings.
 - Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
 

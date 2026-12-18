@@ -9,7 +9,8 @@
 - 現在のゲームは75本、上限超過の複数ゲームROMは2 MiB。過去の4 MiBという記録とは異なる。Super Boy IIIは現実装が無視する$0000〜$0003へのバンク書き込みを採取したが、完全な割り当てと解消は未検証。
 - ROM本体・私的一覧・診断ログはroms/と.work/のまま、Gitへ入れない。以下の過去の引き継ぎ記録と今回の確認結果を区別する。
 - 段階1：[実装・試験結果](MASTER_SYSTEM_STAGE1.md)。profiles.fs、--model compat、新state v2とv1専用読込を追加。旧.sms/--smsは維持。新実機プリセットはまだ起動を拒否する。run-play317件、旧状態互換180件、cart21件成功、比較64プログラム差異0、coverage162欠落0。機種設定4faf49d・状態保存9a6f985はpush/remote一致確認済み。
-- 次は3188だが、Ernie Els GolfはGG版だったため8 KiB RAMの範囲をレモンへ確認する。段階2以降は未着手。
+- レモンの「実装したい」により8 KiBカートリッジRAMも今回実装。段階2（3188、子3204〜3206）は[実装・検証記録](MASTER_SYSTEM_STAGE2.md)参照。--mapper codemasters/codemasters-ram、ROM0/1/0、RAMのON/OFF保持と電源時消去、.state復元、既存.sav保護。41件のマッパー・20件の状態/セーブ試験、統合335件、旧状態180件、cart21件成功、比較64プログラム差異0、coverage163欠落0。mapper852b623・CLI/セーブe114190はpush/remote一致確認済み。
+- 追加提供のroms/MasterSystemDemo 5本は[基準確認](MASTER_SYSTEM_DEMO_BASELINE.md)。4本は起動画面を確認、4MiB試験は現上限で拒否。各試験項目の合格や実音の確認ではない。次は段階3（3189）、後期VDPと表示行数。
 
 ## 初期開発の記録
 
