@@ -11,6 +11,7 @@
 - 段階1：[実装・試験結果](MASTER_SYSTEM_STAGE1.md)。profiles.fs、--model compat、新state v2とv1専用読込を追加。旧.sms/--smsは維持。新実機プリセットはまだ起動を拒否する。run-play317件、旧状態互換180件、cart21件成功、比較64プログラム差異0、coverage162欠落0。機種設定4faf49d・状態保存9a6f985はpush/remote一致確認済み。
 - レモンの「実装したい」により8 KiBカートリッジRAMも今回実装。段階2（3188、子3204〜3206）は[実装・検証記録](MASTER_SYSTEM_STAGE2.md)参照。--mapper codemasters/codemasters-ram、ROM0/1/0、RAMのON/OFF保持と電源時消去、.state復元、既存.sav保護。41件のマッパー・20件の状態/セーブ試験、統合335件、旧状態180件、cart21件成功、比較64プログラム差異0、coverage163欠落0。mapper852b623・CLI/セーブe114190はpush/remote一致確認済み。
 - 追加提供のroms/MasterSystemDemo 5本は[基準確認](MASTER_SYSTEM_DEMO_BASELINE.md)。4本は起動画面を確認、4MiB試験は現上限で拒否。各試験項目の合格や実音の確認ではない。次は段階3（3189）、後期VDPと表示行数。
+- 段階3の調査：[VDP仕様](MASTER_SYSTEM_VDP_SPEC.md)、[出力・旧状態設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)。子3208のNTSC240/途中変更は方針確認待ち、3210/3211のコードは未着手。近似を黙って実機仕様にしない。旧compatはVDP1に保持、厳密earlyの新マスクはVDP3へ分ける案。旧v2のCM状態も移行対象とし、v1専用のlegacy判定で誤拒否しない。
 
 ## 初期開発の記録
 
