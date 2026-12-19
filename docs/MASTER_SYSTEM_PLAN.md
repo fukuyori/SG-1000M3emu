@@ -1,6 +1,6 @@
 # マスターシステム互換性拡張計画
 
-作成日：2026-12-18。状態：段階0〜2が完了。段階1は[MASTER_SYSTEM_STAGE1.md](MASTER_SYSTEM_STAGE1.md)、段階2は[MASTER_SYSTEM_STAGE2.md](MASTER_SYSTEM_STAGE2.md)に実装と検証を記録した。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、変更前の試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
+作成日：2026-12-18。更新：2026-12-19。状態：段階0〜2が完了。段階3は実装・合成検証まで完了し、224行使用ROMでの確認を残す。[段階3の結果](MASTER_SYSTEM_STAGE3.md)を参照。段階1は[MASTER_SYSTEM_STAGE1.md](MASTER_SYSTEM_STAGE1.md)、段階2は[MASTER_SYSTEM_STAGE2.md](MASTER_SYSTEM_STAGE2.md)に実装と検証を記録した。仕様と方針は[MASTER_SYSTEM_SPEC.md](MASTER_SYSTEM_SPEC.md)、ROM調査は[MASTER_SYSTEM_ROM_AUDIT.md](MASTER_SYSTEM_ROM_AUDIT.md)、変更前の試験と速度は[MASTER_SYSTEM_BASELINE.md](MASTER_SYSTEM_BASELINE.md)を参照。
 
 段階0で未特定のROM要件、未確認の実機初期状態、未実施の公開試験は各文書に残した。未知の項目を解決済みとはせず、段階1の設定分離に必要な製品方針と識別方法が確定したことを完了の根拠とする。実機プリセットを有効にする前に、その構成の技術残件を解決する。
 
@@ -101,6 +101,8 @@
 完了条件：バンク境界、割り込みベクター、RAM切り替え、セーブ再読み込み、状態復元を合成プログラムで確認する。後期VDPが必要なゲームは、段階3まで画面の互換性を保留する。
 
 ## 段階3：後期VDPと224／240行
+
+2026-12-19の再開後に3210・3211を実装し、旧状態移行・新VDPの境界・参照モデル・PPM・実窓等の試験を行った。[実装と検証記録](MASTER_SYSTEM_STAGE3.md)。内部モデル4／5はレモンの承認済み。以下の2026-12-18の停止記録は履歴であり、現在はコード未着手ではない。224行使用ROMでの確認は未実施なので親タスクは未完了とする。
 
 2026-12-18：[VDP調査](MASTER_SYSTEM_VDP_SPEC.md)と[出力・状態移行設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)を作成。レモンが方針Aを選択：通常の192／224行とPAL240を先行し、高さの途中変更は次フレーム反映という近似、NTSC240は未対応と明示する。実機の反映時刻が確定したとは扱わない。旧compatへ追加マスクを黙って適用しない。その後の「ここで引き継ぎを作成して」に従い、コード未着手で停止した。次は子3210・3211の実装だが、再開の依頼を待つ。
 
