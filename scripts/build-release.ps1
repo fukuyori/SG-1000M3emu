@@ -26,6 +26,7 @@ try {
     # The executable holds the Sigma runtime: its license and notices go with it
     $licenses = Join-Path $releaseDirectory 'licenses'
     New-Item -ItemType Directory -Force -Path $licenses | Out-Null
+    Copy-Item -LiteralPath 'LICENSES\emu2413.txt' -Destination (Join-Path $licenses 'emu2413.txt') -Force
     Copy-Item -LiteralPath (Join-Path $sigmaDirectory 'LICENSE') -Destination (Join-Path $licenses 'sigma-MIT.txt') -Force
     Copy-Item -LiteralPath (Join-Path $sigmaDirectory 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $licenses 'sigma-THIRD_PARTY_NOTICES.md') -Force
     # The window and the sound need SDL3.dll beside the executable

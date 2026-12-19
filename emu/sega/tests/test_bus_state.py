@@ -39,8 +39,8 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
                 run(setup + '20 GO DATA-BUS @ 254 = ASSERT STATE-SAVE 5 GO DUMP')
                 expected = dump.read_bytes()
                 payload = state.read_bytes()
-                assert struct.unpack_from('<Q', payload, 10)[0] == 4
-                assert struct.unpack_from('<Q', payload, len(payload) - 8)[0] == 254
+                assert struct.unpack_from('<Q', payload, 10)[0] == 5
+                assert struct.unpack_from('<Q', payload, 114 + 119820)[0] == 254
                 run(setup + 'STATE-LOAD DATA-BUS @ 254 = ASSERT EMPTY-BUS@ 254 = ASSERT 5 GO DUMP')
                 assert dump.read_bytes() == expected, (model, pal, 'new-process continuation')
                 run(setup + '3 GO 73 DATA-BUS ! STATE-LOAD DATA-BUS @ 254 = ASSERT 5 GO DUMP')
@@ -57,7 +57,7 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
                     assert dump.read_bytes() == before, (model, pal, 'invalid byte mutated state')
                     checks += 1
                 # Even a matching new identity cannot make old v3 contain a bus latch.
-                old = bytearray(payload[:-8])
+                old = bytearray(payload[:114 + 119820])
                 struct.pack_into('<Q', old, 10, 3)
                 state.write_bytes(old)
                 run(setup + "777 LC ! 73 DATA-BUS ! ' STATE-LOAD CATCH STATE-LEGACY = ASSERT DUMP")
@@ -67,7 +67,7 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
         for model in (0, 4, 5, 6, 7, 8):
             setup = f'{model} MODEL-ID ! FALSE PAL? ! MACHINE-START\n'
             run(setup + '20 GO STATE-SAVE')
-            old = bytearray(state.read_bytes()[:-8])
+            old = bytearray(state.read_bytes()[:114 + 119820])
             struct.pack_into('<Q', old, 10, 3)
             state.write_bytes(old)
             run(setup + '73 DATA-BUS ! STATE-LOAD DATA-BUS @ 255 = ASSERT')

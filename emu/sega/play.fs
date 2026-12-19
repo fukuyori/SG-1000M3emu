@@ -235,7 +235,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  NOT-ONE-GAME OF ." the ZIP file must hold exactly one .sg, .sc or .sms file" ENDOF
  BAD-SAVE OF ." the save file (.sav beside the game) cannot be written, or its size is not 32768 bytes" ENDOF
  BAD-SETTING OF ." invalid option or setting; use --help" ENDOF
- MODEL-UNAVAILABLE OF ." this model is not implemented; use --model compat for the existing machine" ENDOF
+ MODEL-UNAVAILABLE OF ." model unavailable for this machine or TV setting; use --help" ENDOF
  UNKNOWN-MODEL OF ." unknown model name; use --help" ENDOF
  UNKNOWN-MAPPER OF ." unknown mapper name; use --help" ENDOF
  BAD-MAPPER OF ." this mapper requires an SMS-compatible machine" ENDOF
@@ -255,6 +255,8 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  ." The ending chooses the machine: .sg the SG-1000, .sc the SC-3000, .sms the Mark III / Master System." CR
  ." --sg, --sc and --sms choose it instead. --pal: a PAL machine, 50 pictures a second." CR
  ." --model compat selects the existing SMS-compatible machine, including with another file ending." CR
+ ." NTSC compatibility models: jp-compat, jp-fm-compat, mark3-compat, mark3-fm-compat." CR
+ ." These use documented approximations; they are not verified physical hardware presets." CR
  ." Reserved models (not implemented): mark3, mark3-fm, sms-jp, sms-export-early, sms-export-late." CR
  MAPPER-USAGE
  ." Pad 1: arrows, Z = button 1, X = button 2, and the first gamepad; pad 2: the second gamepad." CR
