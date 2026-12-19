@@ -2,7 +2,7 @@
 """Run short programs made at random in emu/sega/sega.fs and in sega_model.py; compare after every picture: all dots,
 every value that IN read, every sound sample, the registers, the T-state, the state of the PSG, the address, latch, read-ahead byte, status and time of F of
 the VDP and the state of the 8255; and at the end the RAM, the VRAM and the VDP registers.
-From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures] [profile: 0/4/5]
+From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures] [profile: 0/4/5/9/10/11]
 The programs set the VDP registers (all modes, sprites of all sizes, the interrupt on and off), set the address
 for writing and reading, fill the VRAM, write sprite tables, read the data and the status, wait for F, write half a pair,
 read the pads and on the SC-3000 the keyboard and the 8255 (its directions and latches too), write the PSG (tones,
@@ -112,7 +112,7 @@ def image(rnd, size=49152):
     return bytes(cart[:size]), loop
 
 
-def image4(rnd, extended=False, pal=False):
+def image4(rnd, extended=False, pal=False, controlled=False):
     """A program for the Mark III, on a cartridge of 48 KiB or of 32-512 KiB with the Sega mapper: the program is at
     the same place in every bank, so that it goes on whatever slot 0 or 1 shows."""
     size = rnd.choice((49152, 49152, 32768, 131072, 262144, 524288))
@@ -125,10 +125,13 @@ def image4(rnd, extended=False, pal=False):
 
     def reg(r, v): regs[r] = v; e((0x3E, v, 0xD3, 0xBF, 0x3E, 0x80 | r, 0xD3, 0xBF))
 
-    def address(a, code=1): e((0x3E, a & 255, 0xD3, 0xBF, 0x3E, (a >> 8 & 0x3F) | code << 6, 0xD3, 0xBF))
+    def address(a, code=1):
+        if controlled: e((0xDB, 0xBF))  # keep generated mode settings valid across partial pairs
+        e((0x3E, a & 255, 0xD3, 0xBF, 0x3E, (a >> 8 & 0x3F) | code << 6, 0xD3, 0xBF))
 
     def mode():
         r0 = 4 if rnd.random() < .9 else rnd.choice((0, 2))
+        if controlled: e((0xDB, 0xBF))
         for bit in (8, 0x10, 0x20, 0x40, 0x80):
             if rnd.random() < .3: r0 |= bit
         r1 = (0x40 if rnd.random() < .92 else 0) | (0x20 if rnd.random() < .6 else 0) | rnd.randrange(4) | (0x80 if rnd.random() < .5 else 0)
@@ -136,7 +139,7 @@ def image4(rnd, extended=False, pal=False):
         if extended and rnd.random() < .8:
             r0 |= 6
             r1 = (r1 & ~0x18) | rnd.choice((0, 0x10, 0x18, 8) if pal else (0, 0x10, 0x18))
-        if extended:
+        if extended or controlled:
             # A frame boundary between two register writes must not latch a
             # transient NTSC240 combination from the previous R1 value.
             reg(0, r0 & ~4); reg(1, r1); reg(0, r0)
@@ -176,14 +179,24 @@ def image4(rnd, extended=False, pal=False):
         elif r < .34: address(b() << 8 | b(), rnd.choice((1, 1, 3))); e((0x3E, b(), 0x06, rnd.randrange(1, 40), 0xD3, 0xBE, 0x3C, 0x10, 0xFB))
         elif r < .38: address(b() << 8 | b(), 0); e((0xDB, 0xBE) * rnd.randrange(1, 4))
         elif r < .44: e((0xDB, rnd.choice((0xBF, 0xBF, 0x7E, 0x7F, 0x41, 0x81))))
-        elif r < .46: e((0x3E, b(), 0xD3, 0xBF))   # half a pair
+        elif r < .46:
+            if controlled: e((0xDB, 0xBF))
+            else: e((0x3E, b(), 0xD3, 0xBF))   # half a pair
         elif r < .49: e((0xF3, 0xDB, 0xBF, 0xE6, 0x80, 0x28, 0xFA) + ((0xFB,) if rnd.random() < .5 else ()))   # wait for F
         elif r < .54: e((0xDB, rnd.choice((0xDC, 0xDD, 0xDD, 0xC0, 0xC1, 0xFF, 0x3E, 0x3F, b()))))
         elif r < .60:      # port $3F, then often what it changes
-            e((0x3E, rnd.choice((b(), 0xF5, 0x55, 0xFF, 0x0F, 0xAF, 0x00, 0xF0, 0x50, 0xA5)), 0xD3, rnd.choice((0x3F, 0x3F, 0x3F, 0x3E, 0x01, 0xDC, b()))))
+            control_value = rnd.choice((b(), 0xF5, 0x55, 0xFF, 0x0F, 0xAF, 0x00, 0xF0, 0x50, 0xA5))
+            ports = (0x3F, 0x3F, 0x01, 0xDC) if controlled else (0x3F, 0x3F, 0x3F, 0x3E, 0x01, 0xDC, b())
+            e((0x3E, control_value, 0xD3, rnd.choice(ports)))
             if rnd.random() < .7: e((0xDB, rnd.choice((0x7F, 0x7F, 0xDC, 0xDD))))
         elif r < .63: psg(rnd, e)
-        elif r < .67: e((0x01, b(), b(), 0xED, rnd.choice((0x78, 0x79))))
+        elif r < .67:
+            if controlled:
+                operation = rnd.choice((0x78, 0x79))
+                port = rnd.choice((0x3F, 0x7F, 0xDC)) if operation == 0x79 else b()
+                e((0x01, port, b(), 0xED, operation))
+            else:
+                e((0x01, b(), b(), 0xED, rnd.choice((0x78, 0x79))))
         elif r < .71:      # a wait, half the time reading the V counter all through it
             n = rnd.choice((1, 2, 7, 30, 100, 255))
             e((0x06, n, 0xDB, 0x7E, 0x10, 0xFC) if rnd.random() < .5 else (0x06, n, 0x10, 0xFE))
@@ -224,7 +237,7 @@ def run(job):
         for n in range(count):
             rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3) if profile == 0 else 2
             pal = random.Random(f'pal {seed} {n}').random() < .25
-            cart, loop = image4(rnd, profile == 5, pal) if kind == 2 else image(rnd, rnd.choice((49152, 49152, 32768, 16384)))
+            cart, loop = image4(rnd, profile in (5, 10), pal, profile >= 9) if kind == 2 else image(rnd, rnd.choice((49152, 49152, 32768, 16384)))
             given = [inputs(rnd, kind) for _ in range(pictures)]
             Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, kind, given, loop, pal))
             lines.append(f'{profile} MODEL-ID ! {-1 if pal else 0} PAL? ! S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
@@ -276,7 +289,8 @@ def main():
     sigma = str(Path(sys.argv[1]).resolve()); programs = int(sys.argv[2]) if len(sys.argv) > 2 else 64
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1; pictures = int(sys.argv[4]) if len(sys.argv) > 4 else 6
     profile = int(sys.argv[5]) if len(sys.argv) > 5 else 0
-    if profile not in (0, 4, 5): raise ValueError('profile must be 0 (compat), 4 (strict early) or 5 (late)')
+    if profile not in (0, 4, 5, 9, 10, 11):
+        raise ValueError('profile must be 0/4/5 (compat or VDP experiment) or 9/10/11 (held-bus experiment)')
     per = 8; jobs = [(sigma, seed * 1000 + k, min(per, programs - k * per), pictures, profile) for k in range((programs + per - 1) // per)]
     bad = 0; rounds = 0
     with ThreadPoolExecutor(8) as pool:

@@ -1,4 +1,4 @@
-"""Actual v1 fixtures from c2e3f57, and v2 fixtures from c40027a, and transactional v3 identity checks.
+"""Actual v1 fixtures from c2e3f57, and v2 fixtures from c40027a, and transactional v4 identity checks.
 Run: python emu/sega/tests/test_state_compat.py (uses PATH sigma)
 Only generated cartridges are used; no game ROM is copied.
 """
@@ -36,6 +36,8 @@ def archive_revision(destination, revision):
              'emu/sega/psg.fs', 'emu/sega/cartridge.fs', 'emu/sega/state.fs']
     if revision != OLD_REV:
         files += ['emu/sega/profiles.fs']
+    if subprocess.run(['git', 'cat-file', '-e', f'{revision}:emu/sega/io.fs'], cwd=ROOT, capture_output=True).returncode == 0:
+        files += ['emu/sega/io.fs']
     for name in files:
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -93,7 +95,7 @@ def main():
             source = prelude(game, state, actual, pal)
             run(ROOT, source + '5 GO STATE-SAVE 10 GO DUMP')
             v2 = state.read_bytes()
-            check(struct.unpack_from('<Q', v2, 10)[0] == 3, 'save was not v3')
+            check(struct.unpack_from('<Q', v2, 10)[0] == 4, 'save was not v4')
             expected_v2 = actual.read_bytes()
             run(ROOT, source + 'STATE-LOAD 10 GO DUMP')
             check(expected_v2 == actual.read_bytes(), f'{extension}: v2 continuation')

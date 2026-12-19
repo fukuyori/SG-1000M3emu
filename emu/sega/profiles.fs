@@ -2,20 +2,22 @@
 \ MODEL-ID 0 preserves the existing SG, SC and SMS-compatible machine. Other
 \ named presets are reserved in the CLI. VDP experiments 4/5 have BOOT-KIND1;
 \ control experiments 6/7/8 have BOOT-KIND2 and reject unimplemented bus operations.
+\ held-bus experiments 9/10/11 have BOOT-KIND3, with the approved digital approximation.
 -4620 CONSTANT MODEL-UNAVAILABLE
 -4621 CONSTANT UNKNOWN-MODEL
 -4622 CONSTANT UNKNOWN-MAPPER
 -4623 CONSTANT BAD-MAPPER
 -4625 CONSTANT UNSUPPORTED-OPEN-BUS
 -4626 CONSTANT UNSUPPORTED-JP-IO-CONTROL
-: EMPTY-BUS@ ( -- byte ) UNSUPPORTED-OPEN-BUS THROW ;
 VARIABLE MODEL-ID
 VARIABLE IO-KIND       \ 0 SG, 1 SC, 2 compat, 3/4 export early/late experiment, 5 Japanese experiment
 \ VDP-KIND is declared by tms9918.fs before mode4.fs.
 VARIABLE FM-KIND       \ 0 none
 VARIABLE MAPPER-KIND   \ 0 unbanked SG/SC, 1 Sega, 2 Codemasters ROM, 3 Codemasters with volatile 8 KiB RAM
 VARIABLE CART-RAM-SIZE \ effective capacity, not the allocated backing store
-VARIABLE BOOT-KIND     \ 0 compat, 1 VDP experiment, 2 controlled-memory synthetic cartridge boot
+VARIABLE BOOT-KIND     \ 0 compat, 1 VDP experiment, 2 controlled memory, 3 with held-bus approximation
+: BUS-HOLD? ( -- flag ) BOOT-KIND @ 3 = ;
+: EMPTY-BUS@ ( -- byte ) BUS-HOLD? IF DATA-BUS @ ELSE UNSUPPORTED-OPEN-BUS THROW THEN ;
 : MODEL-NAME ( c-addr u -- model | -1 )
  2DUP S" compat" COMPARE 0= IF 2DROP 0 EXIT THEN
  2DUP S" mark3" COMPARE 0= IF 2DROP 1 EXIT THEN
@@ -33,7 +35,7 @@ VARIABLE BOOT-KIND     \ 0 compat, 1 VDP experiment, 2 controlled-memory synthet
  1 4 WITHIN 0= IF BAD-MAPPER THROW THEN ;
 : PROFILES-APPLY ( -- )
  MODEL-ID @ DUP 0<> IF
-  DUP 4 9 WITHIN 0= KIND @ 2 <> OR IF DROP MODEL-UNAVAILABLE THROW THEN
+  DUP 4 12 WITHIN 0= KIND @ 2 <> OR IF DROP MODEL-UNAVAILABLE THROW THEN
  THEN DROP KIND @ DUP 0 3 WITHIN 0= IF DROP MODEL-UNAVAILABLE THROW THEN IO-KIND !
  KIND @ 2 = IF 1 VDP-KIND ! MAPPER-KIND @ 0= IF 1 MAPPER-KIND ! THEN
   MAPPER-KIND @ MAPPER-CHECK MAPPER-KIND @ CASE
@@ -42,7 +44,9 @@ VARIABLE BOOT-KIND     \ 0 compat, 1 VDP experiment, 2 controlled-memory synthet
  MODEL-ID @ DUP 4 = IF 3 VDP-KIND ! 1 BOOT-KIND ! THEN
  DUP 5 = IF 2 VDP-KIND ! 1 BOOT-KIND ! THEN
  DUP 6 9 WITHIN IF 2 BOOT-KIND ! DUP 3 - IO-KIND !
-  DUP 7 = IF 2 ELSE 3 THEN VDP-KIND ! THEN DROP ;
+  DUP 7 = IF 2 ELSE 3 THEN VDP-KIND ! THEN
+ DUP 9 12 WITHIN IF 3 BOOT-KIND ! DUP 6 - IO-KIND !
+  DUP 10 = IF 2 ELSE 3 THEN VDP-KIND ! THEN DROP ;
 : PROFILE-RUNNING ( -- kind ) IS-SMS @ IF 2 ELSE IS-SC @ IF 1 ELSE 0 THEN THEN ;
 : PROFILE-LEGACY? ( -- flag )
  MODEL-ID @ 0= IO-KIND @ PROFILE-RUNNING = AND
@@ -64,4 +68,19 @@ VARIABLE BOOT-KIND     \ 0 compat, 1 VDP experiment, 2 controlled-memory synthet
 \ Running port latches, shared by memory decoding and io.fs.
 VARIABLE IO-CONTROL VARIABLE MEMORY-CONTROL VARIABLE H-LATCH VARIABLE RESET-BUTTON \ RESET-BUTTON: -1 when pressed
 
-: CONTROLLED-MEMORY? ( -- flag ) BOOT-KIND @ 2 = ;
+: CONTROLLED-MEMORY? ( -- flag ) BOOT-KIND @ 2 4 WITHIN ;
+
+\ Frozen v3 configuration domain: new held-bus models cannot consume old bodies.
+: PROFILE-V3? ( -- flag )
+ MODEL-ID @ 0= IF PROFILE-V2? EXIT THEN
+ PROFILE-RUNNING 2 <> IF FALSE EXIT THEN
+ FM-KIND @ 0= MAPPER-KIND @ DUP 1 4 WITHIN SWAP CASE
+  1 OF 32768 ENDOF 2 OF 0 ENDOF 3 OF 8192 ENDOF -1 SWAP ENDCASE
+ CART-RAM-SIZE @ = AND AND
+ MODEL-ID @ CASE
+  4 OF IO-KIND @ 2 = VDP-KIND @ 3 = AND BOOT-KIND @ 1 = AND ENDOF
+  5 OF IO-KIND @ 2 = VDP-KIND @ 2 = AND BOOT-KIND @ 1 = AND ENDOF
+  6 OF IO-KIND @ 3 = VDP-KIND @ 3 = AND BOOT-KIND @ 2 = AND ENDOF
+  7 OF IO-KIND @ 4 = VDP-KIND @ 2 = AND BOOT-KIND @ 2 = AND ENDOF
+  8 OF IO-KIND @ 5 = VDP-KIND @ 3 = AND BOOT-KIND @ 2 = AND ENDOF
+  FALSE SWAP ENDCASE AND ;

@@ -74,17 +74,14 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
                     assert dump.read_bytes() == continuation, (model, mapper, control, 'continuation')
                     count += 3
         # Actual pre-stage4 v3 fixtures, not newly synthesized old headers.
+        from test_state_compat import archive_revision
         old = base / 'stage3'
-        files = ['emu/6502/bus.fs', 'emu/z80/cpu.fs', 'emu/z80/z80.fs',
-                 'emu/sega/sega.fs', 'emu/sega/tms9918.fs', 'emu/sega/mode4.fs',
-                 'emu/sega/psg.fs', 'emu/sega/profiles.fs',
-                 'emu/sega/cartridge.fs', 'emu/sega/state.fs']
-        for name in files:
-            path = old / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(subprocess.check_output(['git', 'show', f'cb4e47a:{name}'], cwd=ROOT))
+        archive_revision(old, 'cb4e47a')
+        stage4 = base / 'stage4'
+        archive_revision(stage4, 'a754ece')
         old_common = common.split(': CONTINUE')[0]
-        for model in (0, 4, 5):
+        frozen_common = common.replace('DUMP STATE-AREA PARTS-OUT', 'DUMP STATE-AREA V3-PARTS-OUT').replace('STATE-AREA PARTS-SIZE @ R@ WRITE-FILE', 'STATE-AREA V3-SIZE @ R@ WRITE-FILE')
+        for model in (0, 4, 5, 6, 7, 8):
             for pal in (False, True):
                 setup = (f'{model} MODEL-ID ! 1 MAPPER-KIND ! '
                          f'{-int(pal)} PAL? ! MACHINE-START\n')
@@ -96,16 +93,16 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
  SAMPLES SAMPLE# @ 2* BOUNDS ?DO PCM-HASH @ I C@ XOR $100000001B3 * PCM-HASH ! LOOP LOOP ;
 : TRACE ." PCM " PCM-HASH @ . CR ;
 '''
-                expected_pcm = run(setup + frames + '3 GO STATE-SAVE 8 GO DUMP TRACE', old, old_common)
+                expected_pcm = run(setup + frames + '3 GO STATE-SAVE 8 GO DUMP TRACE', old if model < 6 else stage4, old_common)
                 expected = dump.read_bytes()
-                new_pcm = run(setup + frames + 'STATE-LOAD 8 GO DUMP TRACE')
+                new_pcm = run(setup + frames + 'STATE-LOAD DATA-BUS @ 255 = ASSERT 8 GO DUMP TRACE', prefix=frozen_common)
                 assert dump.read_bytes() == expected, (model, pal, 'actual stage3 new process')
                 assert [s for s in new_pcm.splitlines() if s.startswith('PCM ')] == [s for s in expected_pcm.splitlines() if s.startswith('PCM ')]
-                same_pcm = run(setup + frames + '2 GO STATE-LOAD 8 GO DUMP TRACE')
+                same_pcm = run(setup + frames + '2 GO STATE-LOAD DATA-BUS @ 255 = ASSERT 8 GO DUMP TRACE', prefix=frozen_common)
                 assert dump.read_bytes() == expected, (model, pal, 'actual stage3 same process')
                 assert [s for s in same_pcm.splitlines() if s.startswith('PCM ')] == [s for s in expected_pcm.splitlines() if s.startswith('PCM ')]
                 count += 2
-    print(f'{count} I/O state remap/continuation checks including 12 actual stage3-v3 checks, 0 wrong')
+    print(f'{count} I/O state remap/continuation checks including 24 actual historical-v3 checks, 0 wrong')
 
 
 if __name__ == '__main__':

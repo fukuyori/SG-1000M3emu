@@ -38,20 +38,21 @@ VARIABLE PORT-OUT-XT \ ( byte port -- )
  CONTEND-PAGES 256 ERASE ['] NO-CONTEND CONTEND-XT ! ['] NO-PORT-IN PORT-IN-XT ! ['] NO-PORT-OUT PORT-OUT-XT ! ;
 PORTS-RESET
 
+VARIABLE DATA-BUS \ held CPU data byte; distinct from interrupt acknowledge BUS-BYTE
 TEXT: +T ( n -- ) CYCLES +!
 TEXT: CONTEND ( address -- address ) DUP 8 RSHIFT CONTEND-PAGES + C@ IF DUP CONTEND-XT @ EXECUTE THEN
 \ Memory-mapped I/O sees in IO-CYCLE the second T-state of the cycle, when the CPU asserts the read or write.
 \ The opcode fetch (M1): 4 T-states, R counts it.
-TEXT: OPCODE ( -- byte ) R.PC @ CONTEND DUP 1+ 65535 AND R.PC ! 1 R.R +! 4 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 3 IO-READ THEN
-: RD ( address -- byte ) CONTEND 3 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 2 IO-READ THEN ;
-: WR ( byte address -- ) CONTEND 3 +T DUP 8 RSHIFT CELLS WRITE-PAGES + @ ?DUP IF + C! ELSE 2 IO-WRITE THEN ;
+TEXT: OPCODE ( -- byte ) R.PC @ CONTEND DUP 1+ 65535 AND R.PC ! 1 R.R +! 4 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 3 IO-READ THEN DUP 255 AND DATA-BUS !
+: RD ( address -- byte ) CONTEND 3 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 2 IO-READ THEN DUP 255 AND DATA-BUS ! ;
+: WR ( byte address -- ) CONTEND 3 +T OVER 255 AND DATA-BUS ! DUP 8 RSHIFT CELLS WRITE-PAGES + @ ?DUP IF + C! ELSE 2 IO-WRITE THEN ;
 : IDLE ( address n -- ) \ cycles without memory, with this address on the bus
  OVER 8 RSHIFT CONTEND-PAGES + C@ IF 0 ?DO DUP CONTEND-XT @ EXECUTE 1 +T LOOP DROP ELSE +T DROP THEN ;
 : IR ( -- address ) \ what the bus holds after an opcode fetch: I and the R of that fetch
  R.I @ 8 LSHIFT R.R @ 1- R-ADJ @ + 127 AND OR R7 @ OR ;
 : IR-IDLE ( n -- ) IR SWAP IDLE ;
-: PORT-IN ( port -- byte ) PORT-IN-XT @ EXECUTE 4 +T ;
-: PORT-OUT ( byte port -- ) PORT-OUT-XT @ EXECUTE 4 +T ;
+: PORT-IN ( port -- byte ) PORT-IN-XT @ EXECUTE DUP 255 AND DATA-BUS ! 4 +T ;
+: PORT-OUT ( byte port -- ) OVER 255 AND DATA-BUS ! PORT-OUT-XT @ EXECUTE 4 +T ;
 
 : IMM ( -- byte ) R.PC @ DUP 1+ 65535 AND R.PC ! RD ;
 : IMM16 ( -- n ) IMM IMM 8 LSHIFT OR ;
@@ -161,15 +162,19 @@ VARIABLE BUS-BYTE \ what the CPU reads from the data bus when it takes an interr
  0 HALTED ! R.PC @ PUSH16 DUP R.PC ! R.WZ ! ;
 : TAKE-INT ( -- )
  P-AT @ R.R @ = IF R.F @ 251 AND R.F ! THEN \ just after LD A,I or LD A,R, P/V reads as 0
- 1 R.R +! 0 IFF1 ! 0 IFF2 ! 7 +T
+ 1 R.R +! 0 IFF1 ! 0 IFF2 ! 7 +T BUS-BYTE @ 255 AND DATA-BUS !
  R.IM @ 2 = IF 0 HALTED ! R.PC @ PUSH16 R.I @ 8 LSHIFT BUS-BYTE @ OR RD16 DUP R.PC ! R.WZ ! EXIT THEN
  R.IM @ IF 56 ELSE BUS-BYTE @ DUP 199 AND 199 <> IF -4590 THROW THEN 56 AND THEN TAKEN ; \ IM 0: only an RST
 \ The NMI: an opcode fetch at PC whose byte is not used, one more T-state, then the pushes
 : TAKE-NMI ( -- ) NEVER NMI-AT ! OPCODE DROP R.PC @ 1-W R.PC ! 0 IFF1 ! 1 IR-IDLE 102 TAKEN ;
-: HALT-STEPS ( until -- ) \ a halted CPU fetches at PC and does nothing, 4 T-states at a time, at least once
- R.PC @ DUP 8 RSHIFT CONTEND-PAGES + C@ IF
-  SWAP >R BEGIN DUP CONTEND-XT @ EXECUTE 4 +T 1 R.R +! CYCLES @ R@ < 0= UNTIL R> 2DROP
- ELSE DROP CYCLES @ - 3 + 4 / 1 MAX DUP R.R +! 4 * +T THEN ;
+: HALT-FETCH ( -- ) \ repeat M1 at PC without advancing it; I/O sees the same read phase as OPCODE
+ R.PC @ CONTEND 1 R.R +! 4 +T
+ DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 3 IO-READ THEN 255 AND DATA-BUS ! ;
+: HALT-STEPS ( until -- )
+ R.PC @ 8 RSHIFT DUP CONTEND-PAGES + C@ 0= SWAP CELLS READ-PAGES + @ 0<> AND IF
+  \ Plain, noncontended memory: each fetch has the same byte and no side effects.
+  R.PC @ READ 255 AND DATA-BUS ! CYCLES @ - 3 + 4 / 1 MAX DUP R.R +! 4 * +T
+ ELSE >R BEGIN HALT-FETCH CYCLES @ R@ < 0= UNTIL R> DROP THEN ;
 
 \ ---- Opcode tables
 CREATE MAIN-OPS 256 CELLS ALLOT CREATE CB-OPS 256 CELLS ALLOT CREATE ED-OPS 256 CELLS ALLOT
@@ -434,5 +439,5 @@ $BB OP: -1 OUT-BLOCK R.BC 1+ C@ IF R.BC @ SWAP IO-AGAIN ELSE DROP THEN ;OP
 : POWER-ON ( -- )
  0 CYCLES ! 0 R.R ! 65535 AF! 65535 R.SP ! 0 R.BC ! 0 R.DE ! 0 R.HL ! 0 R.IX ! 0 R.IY !
  0 R.AF' ! 0 R.BC' ! 0 R.DE' ! 0 R.HL' ! 255 BUS-BYTE ! NEVER NMI-AT ! NEVER INT-FROM ! NEVER INT-UNTIL !
- 0 RUN-LIMIT ! RESET ;
+ 255 DATA-BUS ! 0 RUN-LIMIT ! RESET ;
 POWER-ON

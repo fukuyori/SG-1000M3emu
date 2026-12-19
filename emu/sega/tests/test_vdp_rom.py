@@ -114,8 +114,8 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, help='retain generated ROMs, PNGs and traces here')
-    parser.add_argument('--model', type=int, choices=(5, 7), default=5,
-                        help='internal VDP experiment 5 (default) or I/O-control experiment 7')
+    parser.add_argument('--model', type=int, choices=(5, 7, 10), default=5,
+                        help='internal VDP experiment 5, I/O-control 7 or retained-bus 10')
     args = parser.parse_args()
     output = args.output
     if output:

@@ -43,7 +43,10 @@ class Machine:
     def __init__(self, cart, kind=0, pal=False, profile=0):
         kind = int(kind); self.kind = kind; self.sc = kind == 1; self.sms = kind == 2
         self.profile = profile
-        self.vdp_kind = (2 if profile == 5 else 3 if profile == 4 else 1) if self.sms else 0
+        self.vdp_kind = (2 if profile in (5, 7, 10) else 3 if profile in (4, 6, 8, 9, 11) else 1) if self.sms else 0
+        self.controlled = profile in (6, 7, 8, 9, 10, 11)
+        self.bus_hold = profile in (9, 10, 11)
+        self.io_kind = profile - (6 if self.bus_hold else 3) if self.controlled else 2
         self.display_lines = 192
         self.pal = pal; self.lines = 313 if pal else 262; self.FRAME = self.lines * LINE; self.CPU = 3546893 if pal else CPU
         self.cart = bytes(cart) + bytes([255]) * max(0, 49152 - len(cart)); self.size = max(len(cart), 16384)
@@ -51,6 +54,7 @@ class Machine:
         self.ctl = [0, 0, 1, 2]; self.bank = [0, self.bank_of(1), self.bank_of(2)]
         self.ram = bytearray(8192 if self.sms else 2048 if self.sc else 1024)
         self.t = 0; self.frames = 0
+        self.data_bus = 255  # digital retention approximation; refresh/idle do not drive data
         self.a = self.f = 0xFF; self.b = self.c = self.d = self.e = self.h = self.l = 0
         self.ix = self.iy = 0; self.sp = 0xDFF0 if self.sms else 0xFFFF;   # the Mark III as after the BIOS of the Master System
         self.pc = 0; self.i = 0; self.r = 0; self.wz = 0
@@ -64,7 +68,8 @@ class Machine:
         self.picture = bytearray(256 * 192)
         self.cram = bytearray(32); self.code = 0; self.lc = 0; self.pending = False; self.vs = 0; self.flag = False; self.flag_at = 0; self.pending_at = 0; self.col_at = NEVER; self.ovr_at = NEVER; self.collisions = []   # the times of all collisions not yet read
         self.base = 0; self.made = 0; self.psg_power()
-        self.event = 0; self.io = 0xFF; self.memctl = 0; self.h_latch = 0; self.reset = 0
+        self.event = 0; self.io = 0xFF; self.memctl = 0xA8 if self.controlled else 0; self.h_latch = 0; self.reset = 0
+        if self.controlled: self.ram[0] = 0xA8
         self.reads = []
         self.trace = None; self.port_value = None   # test_model.py
 
@@ -90,6 +95,8 @@ class Machine:
 
     def peek(self, address):
         if self.trace is not None: return self.mem[address]
+        if self.controlled and (self.memctl & (64 if address < 0xC000 else 16)):
+            return self.empty_bus()
         if self.sms and address < 0xC000:
             if address < 0x400: return self.cart[address]
             slot = address >> 14
@@ -102,10 +109,12 @@ class Machine:
 
     def poke(self, address, v):
         if self.trace is not None: self.mem[address] = v; return
+        cart_connected = not self.controlled or not self.memctl & 64
+        ram_connected = not self.controlled or not self.memctl & 16
         if not self.sms and 0x8000 <= address < 0xC000 and self.size <= 32768: self.cart_ram[address - 0x8000] = v
-        if self.sms and 0x8000 <= address < 0xC000 and self.ctl[0] & 8: self.cart_ram[(self.ctl[0] & 4) << 12 | address & 0x3FFF] = v
-        if address >= 0xC000: self.ram[address % len(self.ram)] = v
-        if self.sms and address >= 0xFFFC:
+        if self.sms and cart_connected and 0x8000 <= address < 0xC000 and self.ctl[0] & 8: self.cart_ram[(self.ctl[0] & 4) << 12 | address & 0x3FFF] = v
+        if address >= 0xC000 and ram_connected: self.ram[address % len(self.ram)] = v
+        if self.sms and cart_connected and address >= 0xFFFC:
             k = address - 0xFFFC; self.ctl[k] = v
             if k:
                 shift = (0, 0x18, 0x10, 8)[self.ctl[0] & 3]
@@ -117,12 +126,17 @@ class Machine:
 
     def m1(self):
         v = self.peek(self.pc); self.note(self.pc, self.pc, self.i << 8 | self.r, self.i << 8 | self.r)
+        self.data_bus = v
         self.pc = (self.pc + 1) & 0xFFFF; self.t += 4
         self.r = (self.r & 0x80) | ((self.r + 1) & 0x7F); return v
 
-    def rd(self, address): self.t += 3; self.note(address, address, address); return self.peek(address)
+    def rd(self, address):
+        self.t += 3; self.note(address, address, address)
+        self.data_bus = self.peek(address); return self.data_bus
 
-    def wr(self, address, v): self.t += 3; self.note(address, address, address); self.poke(address, v)
+    def wr(self, address, v):
+        self.t += 3; self.note(address, address, address)
+        self.data_bus = v & 255; self.poke(address, v)
 
     def idle(self, address, n):
         for _ in range(n): self.t += 1; self.note(address)
@@ -145,9 +159,11 @@ class Machine:
     def io_cycle(self, port, value=None):
         self.note(port, port, port, port)
         at = self.t + 2
+        if value is not None: self.data_bus = value & 255
         if self.trace is not None: v = self.port_value
         elif value is None: v = self.port_read(port & 255, at)
         else: self.port_write(port & 255, value, at); v = None
+        if value is None: self.data_bus = v
         self.t += 4; return v
 
     def row(self): return self.port_c & 7
@@ -219,6 +235,10 @@ class Machine:
         else: self.tone[ch] = (v & 63) << 4 | self.tone[ch] & 15
 
     # ---- the ports of the Mark III
+    def empty_bus(self):
+        if self.bus_hold: return self.data_bus
+        raise ValueError('unconnected bus is unsupported in this experiment')
+
     def th(self):
         a = 1 if self.io & 2 else self.io >> 5 & 1
         b = 1 if self.io & 8 else self.io >> 7 & 1
@@ -247,16 +267,24 @@ class Machine:
 
     def sms_read(self, p, at):
         p &= 255
-        if p < 0x40: return 255
+        if p < 0x40: return self.empty_bus() if self.controlled else 255
         if p < 0x80:
             if p & 1: return self.h_latch
             return self.v_of((at - 32) // LINE % self.lines)
         if p < 0xC0: return self.vdp_status(at) if p & 1 else self.vdp_data()
+        if self.controlled and self.io_kind == 5 and p not in (0xC0, 0xC1, 0xDC, 0xDD):
+            return self.empty_bus()
+        if self.controlled and self.memctl & 4:
+            if self.io_kind == 5: raise ValueError('Japanese I/O-disable polarity is unsupported')
+            return self.empty_bus()
         if p & 1:
             v = self.pad_b & 15
             if not self.io & 4: v = v & ~8 | (8 if self.io & 0x40 else 0)
             a, b = self.th()
-            return v | (0 if self.reset else 16) | 32 | a << 6 | b << 7
+            if self.controlled and self.io_kind == 5:
+                a, b = int(bool(self.io & 2)), int(bool(self.io & 8))
+            reset = 16 if self.controlled and self.io_kind in (4, 5) else 0 if self.reset else 16
+            return v | reset | 32 | a << 6 | b << 7
         v = self.pad_a
         if not self.io & 1: v = v & ~32 | (32 if self.io & 0x10 else 0)
         return v
@@ -264,12 +292,16 @@ class Machine:
     def sms_write(self, p, v, at):
         p &= 255
         if p < 0x40:
+            if self.controlled and self.io_kind == 5 and p not in (0x3E, 0x3F): return
             if p & 1:
                 before = self.th(); self.io = v
                 if any(n and not b for n, b in zip(self.th(), before)):   # a TH from 0 to 1
                     h = ((at - 48) % LINE * 3 + 2) // 4        # 3 steps in 4 T-states, 0 at T-state 48 of the line
                     self.h_latch = h if h <= 0x93 else h - 0x94 + 0xE9
-            else: self.memctl = v
+            else:
+                if self.controlled and self.io_kind == 5 and v & 4:
+                    raise ValueError('Japanese I/O-disable polarity is unsupported')
+                self.memctl = v
         elif p < 0x80: self.psg_write(v, at)
         elif p < 0xC0:
             if p & 1: self.vdp_control(v, at)
@@ -583,6 +615,7 @@ class Machine:
 
     def interrupt(self):
         self.halted = False; self.iff1 = self.iff2 = 0; self.r = (self.r & 0x80) | ((self.r + 1) & 0x7F); self.t += 7
+        self.data_bus = 255  # the Sega interrupt acknowledge input, separate from retained data
         self.push(self.pc)
         if self.im == 2:
             v = self.i << 8 | 0xFF; lo = self.rd(v); hi = self.rd((v + 1) & 0xFFFF); self.pc = hi << 8 | lo
@@ -603,6 +636,7 @@ class Machine:
             self.after_ei = False
             if self.halted:
                 until = min(self.FRAME, self.nmi_at, self.f_at if self.iff1 and self.regs[1] & 0x20 else NEVER)
+                self.data_bus = self.peek(self.pc)  # M1 repeats at PC without incrementing it
                 n = 1 if self.sms else max(1, (until - self.t + 3) // 4); self.t += 4 * n; self.r = (self.r & 0x80) | ((self.r + n) & 0x7F)
                 continue
             if self.pc == self.loop_pc: self.loops += 1
@@ -622,4 +656,4 @@ class Machine:
                 self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl, self.col_at, self.ovr_at]
                 + self.tone + [x for i in range(4) for x in (self.vol[i], self.cnt[i], self.bit[i])]
                 + [self.noise, self.lfsr, self.chosen, self.next_tick - self.base, -((self.done + 1) * self.CPU // -48000) - self.base,
-                   self.acc, self.nacc, self.done % 48000, self.made] + self.ctl + self.bank + [-1 if self.ram_used else 0, self.display_lines])
+                   self.acc, self.nacc, self.done % 48000, self.made] + self.ctl + self.bank + [-1 if self.ram_used else 0, self.display_lines, self.data_bus])

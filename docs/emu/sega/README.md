@@ -164,7 +164,7 @@ The model names `mark3`, `mark3-fm`, `sms-jp`, `sms-export-early` and `sms-expor
 - The state (F11, F12; `emu/sega/state.fs`): one file for each game, game.state beside the game file (`OutRun (World).zip` gives `OutRun (World).state`); F11 writes over the one before. It holds the whole machine as it is between two pictures: the Z80 and its times, the RAM, the cartridge RAM, the mapper, the VDP (VRAM, registers, colour RAM, its times and the picture), the PSG, the pads and the ports. Its header gives the machine, NTSC or PAL, and the size and a sum of the cartridge, and F12 takes only a state of the same game on the same machine; the file is read whole before anything changes. The cartridge RAM comes back with the state, so the next game.sav holds the RAM of the state. F11 and F12 also work while stopped (F2). Each one prints a line in the terminal: "state saved", "state loaded", or why not; the game goes on as it was after an error. A file is written as game.state.new first and then renamed. About 117 KiB; its layout is that of the memory of `sigma` (cells of 8 bytes), so it is for this emulator only. On macOS, F11 may be taken by the system (show the desktop); use fn with it, or turn that off in the keyboard settings.
 - Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
 
-New state files use version 3 and check the model, I/O, VDP, FM, mapper, cartridge RAM capacity and boot policy as well as the existing identifiers. They save the effective height and the full 256 x 240 backing buffer. Frozen version 1 and 2 readers accept only configurations available in their respective versions; version 2 includes Codemasters and Codemasters RAM. They do not convert old files to experimental VDP configurations. A failed load leaves the running machine unchanged. This state-format change does not convert `.sav` files.
+New state files use version 4 and check the model, I/O, VDP, FM, mapper, cartridge RAM capacity and boot policy as well as the existing identifiers. They save the effective height, the full 256 x 240 backing buffer and the CPU data-bus latch. Frozen version 1, 2 and 3 readers accept only configurations available in their respective versions; version 2 includes Codemasters and Codemasters RAM. Version 3 has its own fixed layout; version 4 appends one cell for `DATA-BUS`. Accepted older states initialize that latch to 255. Older formats are not converted to the new held-bus configurations. A failed load leaves the running machine unchanged. This state-format change does not convert `.sav` files.
 
 ### Experimental VDP configurations
 
@@ -172,7 +172,9 @@ The public CLI still accepts only `--model compat`. Internal model 4 selects the
 
 For library tests, load an SMS cartridge, then set `4 MODEL-ID !` or `5 MODEL-ID !` before `MACHINE-START`. Registers choose the display mode. `FRAME` samples the requested height before running its CPU; a height change during that frame takes effect on the next call. This is an approximation, not a claim about the hardware's latch timing. Other register updates retain their existing timing. NTSC 240 lines throw `UNSUPPORTED-VDP-MODE` (-4624). The window, PPM writers and comparison protocol use the effective height. See the [stage-3 results](../../MASTER_SYSTEM_STAGE3.md) for validation and limitations.
 
-Internal control experiments 6/7/8 add export-early/export-late/Japanese I/O with boot policy 2. Existing 0/4/5 and the v3 state body remain compatible. These experiments support cartridge/base-RAM connection controls and the documented controller differences; they do not enable any public real-machine preset. Unconnected bus reads throw -4625, and unsupported Japanese I/O-disable settings throw -4626 before changing the control latch. Their synthetic boot uses $A8 at port $3E and RAM $C000. See [stage 4](../../MASTER_SYSTEM_STAGE4.md) for tests and unresolved hardware behaviour.
+Internal control experiments 6/7/8 add export-early/export-late/Japanese I/O with boot policy 2. The behaviour of existing 0/4/5 remains compatible, and their v3 states have a frozen reader. These experiments support cartridge/base-RAM connection controls and the documented controller differences; they do not enable any public real-machine preset. Unconnected bus reads throw -4625, and unsupported Japanese I/O-disable settings throw -4626 before changing the control latch. Their synthetic boot uses $A8 at port $3E and RAM $C000. See [stage 4](../../MASTER_SYSTEM_STAGE4.md) for tests and unresolved hardware behaviour.
+
+Internal held-bus experiments 9/10/11 use the same export-early/export-late/Japanese I/O and VDP choices as 6/7/8, with boot policy 3. The user approved a digital approximation that retains the last CPU data-bus value in `DATA-BUS`, separately from the interrupt-acknowledge `BUS-BYTE`. These new configurations use that retained value for unconnected reads; 6/7/8 still throw -4625. Unsupported Japanese I/O-disable settings still throw -4626. This does not model electrical decay, capacitance or cartridge pull-ups, and it does not enable the reserved real-machine CLI presets. Validation and limitations are recorded in the [bus results](../../MASTER_SYSTEM_BUS_RESULT.md).
 
 ### The SC-3000 keyboard
 
@@ -210,6 +212,17 @@ The RESET key of the SC-3000 is not in the matrix: it is the NMI, F3 here.
 ## Tests
 
 From the repository root, with `sigma` of ForthSigma 0.15.1 or later:
+
+The following commands use `sigma` from PATH and run generated data-bus and state tests. Run them from PowerShell:
+
+```powershell
+python emu/sega/tests/test_bus.py
+python emu/sega/tests/test_bus_state.py
+python emu/sega/tests/test_state_compat.py
+python emu/sega/tests/test_io_state.py
+```
+
+See the [bus results](../../MASTER_SYSTEM_BUS_RESULT.md) for measured results; these commands do not establish physical bus accuracy.
 
 - `python3 emu/sega/tests/test_model.py FOLDER` checks the Z80 of the model against SingleStepTests/z80 (MIT License, `ebe1875`; not part of this repository): 269 instructions, 269,000 cases, 0 different.
 - `python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]` runs programs made at random in the Forth machine and in `sega_model.py`. The model is written apart and works dot by dot. After each picture the script compares every dot, every value IN read, every sound sample, the registers and the T-state, the state of the PSG, and the state of the VDP and the 8255: the address, latch, read-ahead byte, code, status, time of F, line counter and its pending interrupt, the R9 taken, ports $3E and $3F, the kept H counter, the times at which status bits 5 and 6 are due, and the latches and directions of the 8255. At the end it compares the RAM, the VRAM, the VDP registers and the colour RAM.
