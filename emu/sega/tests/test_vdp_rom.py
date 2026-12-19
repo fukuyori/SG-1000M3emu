@@ -63,7 +63,7 @@ def expected_picture(height):
     return bytes(picture)
 
 
-def verify(folder):
+def verify(folder, model=5):
     checks = 0
     for pal, height in ((False, 192), (False, 224), (True, 192), (True, 224), (True, 240)):
         name = f'{"pal" if pal else "ntsc"}-{height}'
@@ -87,7 +87,7 @@ ALSO AUDIO ALSO GRAPHICS ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS DECIMAL
  PIXELS PICTURE-BYTES R@ WRITE-FILE THROW R> CLOSE-FILE THROW
  256 DISPLAY-LINES @ GFX-INIT DRAW-PICTURE S" {png.as_posix()}" SAVE-PNG ;
 CHOICES-RESET S" {game.as_posix()}" LOAD-GAME
-5 MODEL-ID ! {-int(pal)} PAL? ! MACHINE-START
+{model} MODEL-ID ! {-int(pal)} PAL? ! MACHINE-START
 S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
 '''
 
@@ -108,20 +108,23 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
         checks += 1
         assert expected == run('STATE-LOAD PICTURE TRACE'), f'{name}: new-process restore'
         checks += 1
-    print(f'{checks} CPU-driven VDP ROM pixel/state scenarios, 0 wrong')
+    print(f'model {model}: {checks} CPU-driven VDP ROM pixel/state scenarios, 0 wrong')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, help='retain generated ROMs, PNGs and traces here')
-    output = parser.parse_args().output
+    parser.add_argument('--model', type=int, choices=(5, 7), default=5,
+                        help='internal VDP experiment 5 (default) or I/O-control experiment 7')
+    args = parser.parse_args()
+    output = args.output
     if output:
         output = output.resolve()
         output.mkdir(parents=True, exist_ok=True)
-        verify(output)
+        verify(output, args.model)
     else:
         with tempfile.TemporaryDirectory(prefix='sms-vdp-rom-') as temporary:
-            verify(Path(temporary))
+            verify(Path(temporary), args.model)
 
 
 if __name__ == '__main__':

@@ -240,6 +240,8 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  UNKNOWN-MAPPER OF ." unknown mapper name; use --help" ENDOF
  BAD-MAPPER OF ." this mapper requires an SMS-compatible machine" ENDOF
  UNSUPPORTED-VDP-MODE OF ." NTSC 240-line mode is not supported" ENDOF
+ UNSUPPORTED-OPEN-BUS OF ." unconnected bus reads are not implemented for this experimental configuration" ENDOF
+ UNSUPPORTED-JP-IO-CONTROL OF ." Japanese I/O disable control is not implemented" ENDOF
  BAD-STATE OF ." the state file (.state beside the game) is not one of this version" ENDOF
  STATE-OTHER OF ." the state file is of another game, machine, or of NTSC / PAL" ENDOF
  NO-STATE OF ." no state saved yet (F11 saves one)" ENDOF
