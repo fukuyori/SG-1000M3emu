@@ -1,15 +1,14 @@
-"""Actual v1 fixtures from c2e3f57, and transactional v2 identity checks.
-Run: python emu/sega/tests/test_state_compat.py SIGMA
+"""Actual v1 fixtures from c2e3f57, and v2 fixtures from c40027a, and transactional v3 identity checks.
+Run: python emu/sega/tests/test_state_compat.py (uses PATH sigma)
 Only generated cartridges are used; no game ROM is copied.
 """
 from pathlib import Path
 import struct
 import subprocess
-import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-SIGMA = str(Path(sys.argv[1]).resolve())
+SIGMA = 'sigma'
 OLD_REV = 'c2e3f57'
 checks = 0
 
@@ -31,14 +30,30 @@ def check(flag, message):
         raise AssertionError(message)
 
 
-def prelude(game, state, out, pal=False):
+def archive_revision(destination, revision):
+    files = ['emu/6502/bus.fs', 'emu/z80/cpu.fs', 'emu/z80/z80.fs',
+             'emu/sega/sega.fs', 'emu/sega/tms9918.fs', 'emu/sega/mode4.fs',
+             'emu/sega/psg.fs', 'emu/sega/cartridge.fs', 'emu/sega/state.fs']
+    if revision != OLD_REV:
+        files += ['emu/sega/profiles.fs']
+    for name in files:
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(subprocess.check_output(['git', 'show', f'{revision}:{name}'], cwd=ROOT))
+
+
+def prelude(game, state, out, pal=False, legacy=False):
+    dump_parts = (': FROZEN-OUT V1-PARTS# @ 0 ?DO DUP V1-PARTS I 2* CELLS + 2@ '
+                  '>R SWAP R@ MOVE R> + LOOP DROP ;\n'
+                  ': DUMP-PARTS FROZEN-OUT ; : DUMP-SIZE V1-SIZE @ ;\n' if legacy else
+                  ': DUMP-PARTS PARTS-OUT ; : DUMP-SIZE PARTS-SIZE @ ;\n')
     return ('INCLUDE emu/sega/sega.fs\nINCLUDE emu/sega/cartridge.fs\nINCLUDE emu/sega/state.fs\n'
             'ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS DECIMAL\n'
             f'S" {game.as_posix()}" LOAD-GAME ' + ('TRUE PAL? ! ' if pal else '') + 'MACHINE-START\n'
             f'S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE\n'
-            ': GO ( n -- ) 0 ?DO FRAME LOOP ;\n'
-            f': DUMP STATE-AREA PARTS-OUT S" {out.as_posix()}" W/O BIN CREATE-FILE THROW >R '
-            'STATE-AREA PARTS-SIZE @ R@ WRITE-FILE THROW R> CLOSE-FILE THROW ;\n')
+            ': GO ( n -- ) 0 ?DO FRAME LOOP ;\n' + dump_parts +
+            f': DUMP STATE-AREA DUMP-PARTS S" {out.as_posix()}" W/O BIN CREATE-FILE THROW >R '
+            'STATE-AREA DUMP-SIZE R@ WRITE-FILE THROW R> CLOSE-FILE THROW ;\n')
 
 
 def main():
@@ -46,13 +61,9 @@ def main():
         base = Path(temp)
         old = base / 'old'
         old.mkdir()
-        files = ['emu/6502/bus.fs', 'emu/z80/cpu.fs', 'emu/z80/z80.fs',
-                 'emu/sega/sega.fs', 'emu/sega/tms9918.fs', 'emu/sega/mode4.fs',
-                 'emu/sega/psg.fs', 'emu/sega/cartridge.fs', 'emu/sega/state.fs']
-        for name in files:
-            p = old / name
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(subprocess.check_output(['git', 'show', f'{OLD_REV}:{name}'], cwd=ROOT))
+        archive_revision(old, OLD_REV)
+        phase2 = base / 'phase2'
+        archive_revision(phase2, 'c40027a')
         for extension, pal in ((e, p) for e in ('sg', 'sc', 'sms') for p in (False, True)):
             game = base / f'synthetic.{extension}'
             game.write_bytes(bytes([0x21, 0, 0xc0, 0x34, 0x18, 0xfd]) + bytes(32762))
@@ -65,16 +76,24 @@ def main():
             v1 = state.read_bytes()
             check(struct.unpack_from('<Q', v1, 10)[0] == 1, 'fixture was not v1')
             actual = base / f'{extension}-new.dump'
-            source = prelude(game, state, actual, pal)
+            source = prelude(game, state, actual, pal, legacy=True)
             run(ROOT, source + 'STATE-LOAD 10 GO DUMP')
             check(expected.read_bytes() == actual.read_bytes(), f'{extension}: v1 new-process continuation')
             run(ROOT, source + '3 GO STATE-LOAD 10 GO DUMP')
             check(expected.read_bytes() == actual.read_bytes(), f'{extension}: v1 running-machine continuation')
             run(ROOT, source + f'{(1 if extension == "sg" else 0)} KIND ! STATE-LOAD 10 GO DUMP')
             check(expected.read_bytes() == actual.read_bytes(), f'{extension}: next-machine selection must not reject v1')
+            # The v2 fixture is produced by the actual phase-2 implementation.
+            run(phase2, prelude(game, state, expected, pal) + '5 GO STATE-SAVE 10 GO DUMP')
+            old_v2 = state.read_bytes()
+            check(struct.unpack_from('<Q', old_v2, 10)[0] == 2, 'fixture was not v2')
+            for prefix in ('', '3 GO '):
+                run(ROOT, source + prefix + 'STATE-LOAD 10 GO DUMP')
+                check(expected.read_bytes() == actual.read_bytes(), f'{extension}: archived v2 continuation')
+            source = prelude(game, state, actual, pal)
             run(ROOT, source + '5 GO STATE-SAVE 10 GO DUMP')
             v2 = state.read_bytes()
-            check(struct.unpack_from('<Q', v2, 10)[0] == 2, 'save was not v2')
+            check(struct.unpack_from('<Q', v2, 10)[0] == 3, 'save was not v3')
             expected_v2 = actual.read_bytes()
             run(ROOT, source + 'STATE-LOAD 10 GO DUMP')
             check(expected_v2 == actual.read_bytes(), f'{extension}: v2 continuation')

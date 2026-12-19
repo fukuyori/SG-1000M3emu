@@ -1,14 +1,14 @@
 """Codemasters state continuation and .sav protection using generated data only.
-Run: python emu/sega/tests/test_mapper_state.py SIGMA
+Run: python emu/sega/tests/test_mapper_state.py (uses PATH sigma)
 """
 from pathlib import Path
 import struct
 import subprocess
-import sys
 import tempfile
+from test_state_compat import archive_revision, run as archive_run
 
 ROOT = Path(__file__).resolve().parents[3]
-SIGMA = str(Path(sys.argv[1]).resolve())
+SIGMA = 'sigma'
 
 
 def run(base, source):
@@ -24,6 +24,8 @@ def main():
     checks = 0
     with tempfile.TemporaryDirectory(prefix='sms-mapper-state-') as temp:
         base = Path(temp)
+        phase2 = base / 'phase2'
+        archive_revision(phase2, 'c40027a')
         game = base / 'generated.sms'
         program = bytes.fromhex('F3 31 F0 DF 21 00 C1 34 18 FD')
         game.write_bytes(b''.join(program + bytes([bank]) * (16384 - len(program))
@@ -60,7 +62,21 @@ def main():
                 assert sav.read_bytes() == protected, 'Codemasters touched existing .sav'
                 checks += 1
                 # v1 cannot identify CM hardware: reject before copying its parts.
-                v1 = bytearray(v2[:58] + v2[114:])
+                # Produce a real frozen v2 body with archived phase-2 code, then
+                # remove only its identity fields for a correctly sized v1 rejection.
+                archive_run(phase2, source + bank_setup + '20 GO STATE-SAVE 10 GO DUMP')
+                archived_v2 = state.read_bytes()
+                expected_old = dump.read_bytes()
+                legacy_source = source.replace(': DUMP STATE-AREA PARTS-OUT',
+                    ': FROZEN-OUT V1-PARTS# @ 0 ?DO DUP V1-PARTS I 2* CELLS + 2@ '
+                    '>R SWAP R@ MOVE R> + LOOP DROP ; : DUMP STATE-AREA FROZEN-OUT')
+                legacy_source = legacy_source.replace('STATE-AREA PARTS-SIZE @', 'STATE-AREA V1-SIZE @')
+                for prefix in ('', '3 GO 6 $0000 WRITE '):
+                    run(base, legacy_source + prefix + 'STATE-LOAD 10 GO DUMP SAVE-STORE')
+                    assert dump.read_bytes() == expected_old, 'archived v2 mapper continuation differs'
+                    assert sav.read_bytes() == protected
+                    checks += 1
+                v1 = bytearray(archived_v2[:58] + archived_v2[114:])
                 struct.pack_into('<Q', v1, 10, 1)
                 state.write_bytes(v1)
                 run(base, source + 'DUMP')

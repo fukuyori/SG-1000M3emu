@@ -23,7 +23,10 @@
 \   after the screen). Line counter: lines 0-192 count it down; from 0 it
 \   becomes R10 and the line interrupt is pending until the status is read; lines 193-261 load it with R10.
 \   INT is active while (bit 7 and R1 bit 5) or (pending and R0 bit 4).
-\ - Not done: the masks of R3, R4 and R6 bits 0-1, 224 and 240 lines, sprite #0 in the dots left by R8.
+\ VDP-KIND 1 preserves the existing early approximation; 3 adds R3/R4/R6 masks.
+\ VDP-KIND 2 uses the later mode table, unmasked addresses, full sprite widening and extended tilemaps.
+\ DISPLAY-LINES is frame-latched (project approximation); NTSC240 is rejected.
+\ Not done: sprite #0 in the dots left by R8.
 
 VARIABLE VSCROLL \ R9 as line 0 took it
 VARIABLE LC VARIABLE LC-NEXT \ the line counter, the first line whose event has not happened
@@ -35,14 +38,21 @@ $0101010101010101 CONSTANT ONES
 : PLANES ( address table -- colours opaque ) \ 8 dots of 4 bit planes
  { a t } a C@ CELLS t + @ a 1+ C@ CELLS t + @ a 2 + C@ CELLS t + @ a 3 + C@ CELLS t + @ { p0 p1 p2 p3 }
  p0 ONES AND p1 ONES 2* AND OR p2 ONES 4 * AND OR p3 ONES 8 * AND OR p0 p1 OR p2 OR p3 OR ;
+: BG-PLANES ( address table -- colours opaque )
+ VDP-KIND @ 3 <> IF VRAM ROT + SWAP PLANES EXIT THEN
+ { a t } a 3 R@V 6 LSHIFT 63 OR AND { lo } a 4 R@V 7 AND 11 LSHIFT 2047 OR AND { hi }
+ lo V@ CELLS t + @ lo 1+ V@ CELLS t + @ hi 2 + V@ CELLS t + @ hi 3 + V@ CELLS t + @ { p0 p1 p2 p3 }
+ p0 ONES AND p1 ONES 2* AND OR p2 ONES 4 * AND OR p3 ONES 8 * AND OR p0 p1 OR p2 OR p3 OR ;
+: SPRITE-PATTERN ( address -- address )
+ VDP-KIND @ 3 = IF 6 R@V 3 AND 11 LSHIFT $27FF OR AND THEN ;
 : BACKGROUND ( line -- )
  { line } 8 R@V 0 R@V 64 AND line 16 < AND IF DROP 0 THEN { hs } hs 7 AND { fine }
- 2 R@V { r2 } r2 14 AND 10 LSHIFT { names } BG 8 + fine BACKDROP4 FILL FRONT 8 + fine ERASE
+ 2 R@V { r2 } DISPLAY-LINES @ 192 = IF r2 14 AND 10 LSHIFT ELSE r2 12 AND 10 LSHIFT $700 + THEN { names } BG 8 + fine BACKDROP4 FILL FRONT 8 + fine ERASE
  32 0 DO
-  0 R@V 128 AND I 23 > AND IF line ELSE line VSCROLL @ + 224 MOD THEN { y }
-  y 3 RSHIFT 6 LSHIFT r2 1 AND 0= IF 1023 AND THEN names + I hs 3 RSHIFT - 31 AND 2* + VRAM +
+  0 R@V 128 AND I 23 > AND IF line ELSE line VSCROLL @ + DISPLAY-LINES @ 192 = IF 224 ELSE 256 THEN MOD THEN { y }
+  y 3 RSHIFT 6 LSHIFT r2 1 AND 0= LATE-VDP? 0= AND IF 1023 AND THEN names + I hs 3 RSHIFT - 31 AND 2* + VRAM +
   DUP C@ SWAP 1+ C@ 8 LSHIFT OR { e }
-  e 511 AND 5 LSHIFT y 7 AND e 1024 AND IF 7 XOR THEN 2 LSHIFT + VRAM + e 512 AND IF EXPAND-R ELSE EXPAND THEN PLANES
+  e 511 AND 5 LSHIFT y 7 AND e 1024 AND IF 7 XOR THEN 2 LSHIFT + e 512 AND IF EXPAND-R ELSE EXPAND THEN BG-PLANES
   e 4096 AND 0= IF DROP 0 THEN FRONT 8 + fine + I 8 * + !
   e 2048 AND IF ONES 16 * OR THEN BG 8 + fine + I 8 * + ! LOOP ;
 CREATE ON8 8 CELLS ALLOT VARIABLE ON8# \ the sprites on the line
@@ -66,15 +76,15 @@ CREATE COL-DOTS 256 ALLOT \ the dots of line COL-LINE where sprites collided: on
  OVER FRONT 8 + + C@ IF 2DROP EXIT THEN 16 + SWAP BG 8 + + C! ;
 : SPRITES4 ( line -- )
  { line } 5 R@V 126 AND 7 LSHIFT { sa } 1 R@V 2 AND IF 16 ELSE 8 THEN 1 R@V 1 AND LSHIFT { height } 0 ON8# !
- 64 0 DO sa I + VRAM + C@ DUP 208 = IF DROP LEAVE THEN
+ 64 0 DO sa I + VRAM + C@ DUP 208 = DISPLAY-LINES @ 192 = AND IF DROP LEAVE THEN
   1+ line SWAP - 255 AND height < IF ON8# @ 8 = IF BORDER? @ 0= IF SPRITE-T @ OVR-LATE + OVR-AT @ MIN OVR-AT ! THEN LEAVE THEN
    I ON8 ON8# @ CELLS + ! 1 ON8# +! THEN LOOP
  ON8# @ 0= UNSHOWN? @ OR IF EXIT THEN SEEN 256 ERASE
  ON8# @ 0 DO ON8 I CELLS + @ { n }
   sa n + VRAM + C@ 1+ line SWAP - 255 AND 1 R@V 1 AND RSHIFT { row }
-  5 R@V 1 AND 7 LSHIFT sa + n 2* + VRAM + { xa }
-  xa C@ 0 R@V 8 AND IF 8 - THEN { x } 1 R@V 1 AND I ON8# @ 4 - < AND { wide }
-  xa 1+ C@ 1 R@V 2 AND IF 254 AND THEN 5 LSHIFT row 2 LSHIFT + 6 R@V 4 AND 11 LSHIFT + VRAM + EXPAND PLANES DROP { c }
+  LATE-VDP? IF 128 ELSE 5 R@V 1 AND 7 LSHIFT THEN sa + n 2* + VRAM + { xa }
+  xa C@ 0 R@V 8 AND IF 8 - THEN { x } 1 R@V 1 AND I ON8# @ 4 - < LATE-VDP? OR AND { wide }
+  xa 1+ C@ 1 R@V 2 AND IF 254 AND THEN 5 LSHIFT row 2 LSHIFT + 6 R@V 4 AND 11 LSHIFT + SPRITE-PATTERN VRAM + EXPAND PLANES DROP { c }
   8 0 DO c I 8 * RSHIFT 15 AND ?DUP IF { colour }
     wide IF x I 2* + DUP colour DOT4 1+ colour DOT4 ELSE x I + colour DOT4 THEN THEN LOOP
  LOOP ;
@@ -88,19 +98,22 @@ CREATE COL-DOTS 256 ALLOT \ the dots of line COL-LINE where sprites collided: on
 
 \ ---- The line counter
 : V-OF ( line -- v ) \ the V counter of a line: NTSC 0-218, then 213-255; PAL 0-242, then 186-255
- LINES 262 = IF DUP 218 > IF 6 - THEN ELSE DUP 242 > IF 57 - THEN THEN ;
+ LINES 262 = IF DISPLAY-LINES @ 224 = IF 234 ELSE 218 THEN >R DUP R> > IF 6 - THEN
+ ELSE DISPLAY-LINES @ 224 = IF DUP 258 > IF 57 - THEN 255 AND
+ ELSE DISPLAY-LINES @ 240 = IF DUP 266 > IF 57 - THEN 255 AND
+ ELSE DUP 242 > IF 57 - THEN THEN THEN THEN ;
 : BORDER-SPRITES ( line -- ) \ the sprites on a line of the border, by the V counter: collisions (SMS VDP Test)
  MODE4? 1 R@V 64 AND 0<> AND 0= IF DROP EXIT THEN
  DUP LINE-T * LINE-AT + SPRITE-T ! TRUE BORDER? ! V-OF SPRITES4 FALSE BORDER? ! ;
 :NONAME ( t -- ) \ the events of the lines that start at or before t
  BEGIN LC-NEXT @ LINES < WHILE DUP LC-NEXT @ LINE-T * LINE-AT + < IF DROP EXIT THEN
-  LC-NEXT @ 193 < IF
+  LC-NEXT @ DISPLAY-LINES @ 1+ < IF
    LC @ 0= IF 10 R@V LC ! LINE-PENDING @ NEVER = IF LC-NEXT @ LINE-T * LINE-AT + LINE-PENDING ! THEN
    ELSE -1 LC +! THEN
-  ELSE 10 R@V LC ! THEN LC-NEXT @ 191 > IF LC-NEXT @ BORDER-SPRITES THEN 1 LC-NEXT +! REPEAT DROP ; IS LINES-NOW
+  ELSE 10 R@V LC ! THEN LC-NEXT @ DISPLAY-LINES @ >= IF LC-NEXT @ BORDER-SPRITES THEN 1 LC-NEXT +! REPEAT DROP ; IS LINES-NOW
 :NONAME ( -- t ) \ when the line interrupt is pending, or will be in this picture
  LINE-PENDING @ NEVER < IF LINE-PENDING @ EXIT THEN
- LC-NEXT @ DUP 193 < IF LC @ + DUP 193 < IF LINE-T * LINE-AT + EXIT THEN THEN DROP NEVER ; IS LINE-INT-AT
+ LC-NEXT @ DUP DISPLAY-LINES @ 1+ < IF LC @ + DUP DISPLAY-LINES @ 1+ < IF LINE-T * LINE-AT + EXIT THEN THEN DROP NEVER ; IS LINE-INT-AT
 :NONAME ( t -- bits ) \ the bits that are due, which the read clears
  { t } 0 COL-AT @ t > 0= IF 32 OR t COL-NEXT THEN OVR-AT @ t > 0= IF 64 OR NEVER OVR-AT ! THEN ; IS LATE-BITS
 :NONAME ( -- ) 0 LC-NEXT !

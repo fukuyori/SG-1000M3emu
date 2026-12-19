@@ -2,7 +2,7 @@
 """Run short programs made at random in emu/sega/sega.fs and in sega_model.py; compare after every picture: all dots,
 every value that IN read, every sound sample, the registers, the T-state, the state of the PSG, the address, latch, read-ahead byte, status and time of F of
 the VDP and the state of the 8255; and at the end the RAM, the VRAM and the VDP registers.
-From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]
+From the repository root: python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures] [profile: 0/4/5]
 The programs set the VDP registers (all modes, sprites of all sizes, the interrupt on and off), set the address
 for writing and reading, fill the VRAM, write sprite tables, read the data and the status, wait for F, write half a pair,
 read the pads and on the SC-3000 the keyboard and the 8255 (its directions and latches too), write the PSG (tones,
@@ -112,7 +112,7 @@ def image(rnd, size=49152):
     return bytes(cart[:size]), loop
 
 
-def image4(rnd):
+def image4(rnd, extended=False, pal=False):
     """A program for the Mark III, on a cartridge of 48 KiB or of 32-512 KiB with the Sega mapper: the program is at
     the same place in every bank, so that it goes on whatever slot 0 or 1 shows."""
     size = rnd.choice((49152, 49152, 32768, 131072, 262144, 524288))
@@ -133,7 +133,15 @@ def image4(rnd):
             if rnd.random() < .3: r0 |= bit
         r1 = (0x40 if rnd.random() < .92 else 0) | (0x20 if rnd.random() < .6 else 0) | rnd.randrange(4) | (0x80 if rnd.random() < .5 else 0)
         if rnd.random() < .06: r1 |= rnd.choice((0x10, 0x08, 0x18))
-        reg(0, r0); reg(1, r1)
+        if extended and rnd.random() < .8:
+            r0 |= 6
+            r1 = (r1 & ~0x18) | rnd.choice((0, 0x10, 0x18, 8) if pal else (0, 0x10, 0x18))
+        if extended:
+            # A frame boundary between two register writes must not latch a
+            # transient NTSC240 combination from the previous R1 value.
+            reg(0, r0 & ~4); reg(1, r1); reg(0, r0)
+        else:
+            reg(0, r0); reg(1, r1)
 
     def value(r):
         return {2: rnd.choice((0xFF, 0x0E, 0x0F, 0x07, b())), 3: rnd.choice((0xFF, b())), 4: rnd.choice((0xFF, b())),
@@ -210,21 +218,22 @@ def inputs(rnd, kind):
 
 
 def run(job):
-    sigma, seed, count, pictures = job; bad = 0; text = []; rounds = 0
+    sigma, seed, count, pictures, profile = job; bad = 0; text = []; rounds = 0
     with tempfile.TemporaryDirectory() as d:
         lines = []; plan = []
         for n in range(count):
-            rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3); cart, loop = image4(rnd) if kind == 2 else image(rnd, rnd.choice((49152, 49152, 32768, 16384)))
+            rnd = random.Random(seed * 100000 + n); kind = rnd.randrange(3) if profile == 0 else 2
+            pal = random.Random(f'pal {seed} {n}').random() < .25
+            cart, loop = image4(rnd, profile == 5, pal) if kind == 2 else image(rnd, rnd.choice((49152, 49152, 32768, 16384)))
             given = [inputs(rnd, kind) for _ in range(pictures)]
-            pal = random.Random(f'pal {seed} {n}').random() < .25     # its own draw: the programs stay as they were
             Path(d, f'{n}.bin').write_bytes(cart); plan.append((cart, kind, given, loop, pal))
-            lines.append(f'{-1 if pal else 0} PAL? ! S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
+            lines.append(f'{profile} MODEL-ID ! {-1 if pal else 0} PAL? ! S" {d}/{n}.bin" {kind} CARTRIDGE S" {d}/{n}.out" OUT-OPEN')
             lines += [f'{a} {b} {" ".join(map(str, rows))} {-1 if rs else 0} {-1 if p else 0} GIVE STEP' for a, b, rows, rs, p in given] + ['MEM OUT-CLOSE']
         Path(d, 'run.fs').write_text('\n'.join(lines) + '\n')
         r = subprocess.run([sigma, 'emu/sega/tests/replay.fs', '-e', f'INCLUDE {d}/run.fs', '-e', 'BYE'], capture_output=True, text=True)
         out = [x for x in r.stdout.splitlines() if '=' in x or 'stopped' in x]
         for n, (cart, kind, given, loop, pal) in enumerate(plan):
-            m = Machine(cart, kind, pal); m.loop_pc = loop
+            m = Machine(cart, kind, pal, profile); m.loop_pc = loop
             data = Path(d, f'{n}.out').read_bytes() if Path(d, f'{n}.out').exists() else b''
             wrong = ''; at = 0
             for f, (a, b, rows, rs, p) in enumerate(given):
@@ -242,8 +251,9 @@ def run(job):
                 elif got != m.state(): wrong = f'picture {f}: state {got} not {m.state()}'
                 elif data[at:at + len(picture)] != picture:
                     k2 = next(i for i in range(len(picture)) if at + i >= len(data) or data[at + i] != picture[i])
-                    if k2 < 49152: wrong = f'picture {f}: dot {k2 % 256},{k2 // 256} is {data[at + k2]} not {picture[k2]}'
-                    else: wrong = f'picture {f}: sample {(k2 - 49152) // 2} of {m.made} differs'
+                    if at + k2 >= len(data): wrong = f'picture {f}: truncated output at byte {k2}'
+                    elif k2 < 256 * m.display_lines: wrong = f'picture {f}: dot {k2 % 256},{k2 // 256} is {data[at + k2]} not {picture[k2]}'
+                    else: wrong = f'picture {f}: sample {(k2 - 256 * m.display_lines) // 2} of {m.made} differs'
                 if wrong: break
                 at += len(picture)
             if not wrong:
@@ -253,6 +263,7 @@ def run(job):
                 elif list(data[at + 24576:at + 24592]) != m.regs: wrong = f'registers {list(data[at + 24576:at + 24592])} not {m.regs}'
                 elif data[at + 24592:at + 24624] != bytes(m.cram): wrong = 'CRAM at the end'
                 elif data[at + 24624:at + 57392] != bytes(m.cart_ram): wrong = 'cartridge RAM at the end'
+                elif len(data) != at + 57392: wrong = 'unexpected binary output length'
             if m.loops > 1: rounds += 1
             if wrong:
                 bad += 1; text.append(f'seed {seed} program {n} ({("SG-1000", "SC-3000", "Mark III")[kind]}): {wrong}')
@@ -264,13 +275,15 @@ def run(job):
 def main():
     sigma = str(Path(sys.argv[1]).resolve()); programs = int(sys.argv[2]) if len(sys.argv) > 2 else 64
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1; pictures = int(sys.argv[4]) if len(sys.argv) > 4 else 6
-    per = 8; jobs = [(sigma, seed * 1000 + k, min(per, programs - k * per), pictures) for k in range((programs + per - 1) // per)]
+    profile = int(sys.argv[5]) if len(sys.argv) > 5 else 0
+    if profile not in (0, 4, 5): raise ValueError('profile must be 0 (compat), 4 (strict early) or 5 (late)')
+    per = 8; jobs = [(sigma, seed * 1000 + k, min(per, programs - k * per), pictures, profile) for k in range((programs + per - 1) // per)]
     bad = 0; rounds = 0
     with ThreadPoolExecutor(8) as pool:
         for b, text, k in pool.map(run, jobs):
             bad += b; rounds += k
             for t in text: print(t, flush=True)
-    print(f'{programs} programs of {pictures} pictures, {bad} different; {rounds} went round their loop more than once'); sys.exit(bad != 0)
+    print(f'profile {profile}: {programs} programs of {pictures} pictures, {bad} different; {rounds} went round their loop more than once'); sys.exit(bad != 0)
 
 
 if __name__ == '__main__': main()

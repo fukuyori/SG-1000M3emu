@@ -30,11 +30,21 @@ def sz53(v): return (v & 0xA8) | (0x40 if v == 0 else 0)
 CPU = 3579545
 LEVELS = (32767, 26028, 20675, 16422, 13045, 10362, 8231, 6568, 5193, 4125, 3277, 2603, 2067, 1642, 1304, 0)
 LEGACY = (0x00, 0x00, 0x08, 0x0C, 0x10, 0x30, 0x01, 0x3C, 0x02, 0x03, 0x05, 0x0F, 0x04, 0x33, 0x15, 0x3F)
+VCOUNTERS = {
+    (False, 192): [*range(0xDB), *range(0xD5, 0x100)],
+    (False, 224): [*range(0xEB), *range(0xE5, 0x100)],
+    (True, 192): [*range(0xF3), *range(0xBA, 0x100)],
+    (True, 224): [*range(0x100), *range(3), *range(0xCA, 0x100)],
+    (True, 240): [*range(0x100), *range(11), *range(0xD2, 0x100)],
+}
 
 
 class Machine:
-    def __init__(self, cart, kind=0, pal=False):
+    def __init__(self, cart, kind=0, pal=False, profile=0):
         kind = int(kind); self.kind = kind; self.sc = kind == 1; self.sms = kind == 2
+        self.profile = profile
+        self.vdp_kind = (2 if profile == 5 else 3 if profile == 4 else 1) if self.sms else 0
+        self.display_lines = 192
         self.pal = pal; self.lines = 313 if pal else 262; self.FRAME = self.lines * LINE; self.CPU = 3546893 if pal else CPU
         self.cart = bytes(cart) + bytes([255]) * max(0, 49152 - len(cart)); self.size = max(len(cart), 16384)
         self.cart_ram = bytearray(32768); self.ram_used = False
@@ -215,8 +225,25 @@ class Machine:
         return a, b
 
     def v_of(self, line):
-        """The V counter of a line: NTSC 0-218, then 213-255; PAL 0-242, then 186-255."""
-        return line if line <= (242 if self.pal else 218) else line - (57 if self.pal else 6)
+        """Counter sequences from the specification, independent of core arithmetic."""
+        return VCOUNTERS[self.pal, self.display_lines][line]
+
+    def mode4(self):
+        r = self.regs
+        return bool(self.sms and r[0] & 4 and
+                    (not r[1] & 16 or self.vdp_kind == 2 and r[0] & 2))
+
+    def frame_start(self):
+        height = 192
+        if self.vdp_kind == 2 and self.regs[0] & 4:
+            bits = (bool(self.regs[0] & 2), bool(self.regs[1] & 8), bool(self.regs[1] & 16))
+            height = {(True, False, True): 224, (True, True, False): 240}.get(bits, 192)
+        if height == 240 and not self.pal:
+            raise ValueError('NTSC 240-line mode is unsupported')
+        self.display_lines = height
+        # Keep the overlapping part of the previous picture when a late write
+        # leaves a line untouched; buffer capacity and displayed area differ.
+        self.picture = (self.picture + bytearray(256 * height))[:256 * height]
 
     def sms_read(self, p, at):
         p &= 255
@@ -294,28 +321,28 @@ class Machine:
 
     def draw_to(self, at):
         if self.sms: self.events_to(at); return
-        while self.drawn < 192 and self.drawn * LINE + 32 <= at:
+        while self.drawn < self.display_lines and self.drawn * LINE + 32 <= at:
             self.draw_line(self.drawn); self.drawn += 1
 
     def events_to(self, at):
         while self.event < self.lines and self.event * LINE + 32 <= at:
             n = self.event
-            if n < 192:
+            if n < self.display_lines:
                 if n == 0: self.vs = self.regs[9]
                 r = self.regs
-                if r[0] & 4 and not r[1] & 0x10: self.mode4_line(n)
+                if self.mode4(): self.mode4_line(n)
                 else:
                     self.draw_line(n)
                     for x in range(256): self.picture[n * 256 + x] = LEGACY[self.picture[n * 256 + x]]
-            if n <= 192:
+            if n <= self.display_lines:
                 if self.lc == 0:
                     self.lc = self.regs[10]
                     if not self.pending: self.pending = True; self.pending_at = n * LINE + 32
                 else: self.lc -= 1
             else: self.lc = self.regs[10]
             r = self.regs
-            if n >= 192 and r[0] & 4 and not r[1] & 0x10 and r[1] & 0x40: self.sprites4(self.v_of(n), n, None, None, border=True)
-            if n == 193 and not self.flag: self.flag = True; self.flag_at = n * LINE + 32
+            if n >= self.display_lines and self.mode4() and r[1] & 0x40: self.sprites4(self.v_of(n), n, None, None, border=True)
+            if n == self.display_lines + 1 and not self.flag: self.flag = True; self.flag_at = n * LINE + 32
             self.event += 1
 
     def mode4_line(self, line):
@@ -326,15 +353,25 @@ class Machine:
             for x in range(256):
                 if x < hs % 8: continue
                 column = (x - hs % 8) // 8          # the column drawn, 0-31
-                y = line if r[0] & 0x80 and column >= 24 else (line + self.vs) % 224
+                y = line if r[0] & 0x80 and column >= 24 else (line + self.vs) % (224 if self.display_lines == 192 else 256)
                 bx = (x - hs) % 256
-                row = y // 8 if r[2] & 1 else y // 8 % 16
-                at = (r[2] >> 1 & 7) * 0x800 + row * 64 + bx // 8 * 2
+                row = y // 8 if self.vdp_kind == 2 or r[2] & 1 else y // 8 % 16
+                names = (r[2] & 14) * 1024 if self.display_lines == 192 else (r[2] & 12) * 1024 + 0x700
+                at = names + row * 64 + bx // 8 * 2
                 word = vram[at] | vram[at + 1] << 8
                 fy = 7 - y % 8 if word & 0x400 else y % 8
                 fx = 7 - bx % 8 if word & 0x200 else bx % 8
                 base = (word & 511) * 32 + fy * 4
-                c = sum((vram[base + k] >> (7 - fx) & 1) << k for k in range(4))
+                def pattern_address(k):
+                    a = base + k
+                    if self.vdp_kind == 3:
+                        # Gate each address wire independently, using R3 for
+                        # planes 0/1 and R4 for planes 2/3.
+                        first, register = (6, r[3]) if k < 2 else (11, r[4])
+                        for bit in range(first, 14):
+                            if not register & (1 << (bit - first)): a &= ~(1 << bit)
+                    return a
+                c = sum((vram[pattern_address(k)] >> (7 - fx) & 1) << k for k in range(4))
                 colour[x] = c + (16 if word & 0x800 else 0)
                 front[x] = bool(word & 0x1000) and c != 0
             self.sprites4(line, line, colour, front)
@@ -351,7 +388,7 @@ class Machine:
         sa = (r[5] >> 1 & 63) * 256; height = (16 if r[1] & 2 else 8) * (2 if r[1] & 1 else 1); on = []
         for i in range(64):
             y = vram[sa + i]
-            if y == 208: break
+            if y == 208 and self.display_lines == 192: break
             if 0 <= (v - y - 1) % 256 < height:
                 if len(on) == 8:
                     if not border: self.ovr_at = min(self.ovr_at, at)
@@ -361,11 +398,14 @@ class Machine:
         taken = set()
         for k, i in enumerate(on):
             row = (v - vram[sa + i] - 1) % 256 // (2 if r[1] & 1 else 1)
-            xa = sa + (128 if r[5] & 1 else 0) + 2 * i
+            xa = sa + (128 if self.vdp_kind == 2 or r[5] & 1 else 0) + 2 * i
             x0 = vram[xa] - (8 if r[0] & 8 else 0); name = vram[xa + 1]
             if r[1] & 2: name &= 0xFE
             base = (0x2000 if r[6] & 4 else 0) + name * 32 + row * 4
-            wide = 2 if r[1] & 1 and k < len(on) - 4 else 1
+            if self.vdp_kind == 3:
+                if not r[6] & 1: base &= ~0x800
+                if not r[6] & 2: base &= ~0x1000
+            wide = 2 if r[1] & 1 and (self.vdp_kind == 2 or k < len(on) - 4) else 1
             for d in range(8 * wide):
                 c = sum((vram[base + j] >> (7 - d // wide) & 1) << j for j in range(4))
                 x = x0 + d
@@ -385,7 +425,7 @@ class Machine:
                     k, d = divmod(x - 8, 6)
                     if r[1] & 8: out[x] = shown(tc) if d < 4 else bd
                     else:
-                        p = vram[pg + vram[pn + line // 8 * 40 + k] * 8 + line % 8]
+                        p = vram[(pg + vram[(pn + line // 8 * 40 + k) & 16383] * 8 + line % 8) & 16383]
                         out[x] = shown(tc) if p >> (7 - d) & 1 else bd
             else:
                 for x in range(256):
@@ -556,6 +596,7 @@ class Machine:
 
     # ---- one picture
     def frame(self):
+        self.frame_start()
         while self.t < self.FRAME:
             if self.t >= self.nmi_at: self.nmi(); continue
             if self.iff1 and self.int_line() and not self.after_ei: self.after_ei = False; self.interrupt(); continue
@@ -577,8 +618,8 @@ class Machine:
     def state(self):
         mode = 0x80 | (16 if self.ppi_in['a'] else 0) | (2 if self.ppi_in['b'] else 0) | (8 if self.ppi_in['ch'] else 0) | (1 if self.ppi_in['cl'] else 0)
         return ([self.pc, self.sp, self.a, self.f, self.get16('bc'), self.get16('de'), self.get16('hl'), self.ix, self.i, self.r, self.iff1, self.im, self.wz, self.t,
-                self.addr, -1 if self.latch else 0, self.buffer, self.status, (self.flag_at if self.flag else 193 * LINE + 32) if self.sms else self.f_at, self.port_c, self.latch_a, self.latch_b, mode, self.low,
+                self.addr, -1 if self.latch else 0, self.buffer, self.status, (self.flag_at if self.flag else (self.display_lines + 1) * LINE + 32) if self.sms else self.f_at, self.port_c, self.latch_a, self.latch_b, mode, self.low,
                 self.code, self.lc, -1 if self.pending else 0, self.vs, self.io, self.h_latch, self.memctl, self.col_at, self.ovr_at]
                 + self.tone + [x for i in range(4) for x in (self.vol[i], self.cnt[i], self.bit[i])]
                 + [self.noise, self.lfsr, self.chosen, self.next_tick - self.base, -((self.done + 1) * self.CPU // -48000) - self.base,
-                   self.acc, self.nacc, self.done % 48000, self.made] + self.ctl + self.bank + [-1 if self.ram_used else 0])
+                   self.acc, self.nacc, self.done % 48000, self.made] + self.ctl + self.bank + [-1 if self.ram_used else 0, self.display_lines])
