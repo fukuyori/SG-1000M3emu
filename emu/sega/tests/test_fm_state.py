@@ -37,7 +37,7 @@ VARIABLE PCM-HASH
             for mapper in (1,2,3):
                 setup=f'{model} MODEL-ID ! {mapper} MAPPER-KIND ! MACHINE-START TONE\n'
                 pcm=run(setup+'7 GO STATE-SAVE 8 GO DUMP TRACE');expected=dump.read_bytes()
-                assert struct.unpack_from('<Q',state.read_bytes(),10)[0]==6
+                assert struct.unpack_from('<Q',state.read_bytes(),10)[0]==7
                 assert run(setup+'STATE-LOAD 8 GO DUMP TRACE')==pcm
                 assert dump.read_bytes()==expected,(model,mapper,'new')
                 assert run(setup+'3 GO STATE-LOAD 8 GO DUMP TRACE')==pcm

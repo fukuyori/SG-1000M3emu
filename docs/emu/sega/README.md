@@ -9,7 +9,7 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | Word | |
 |---|---|
 | `SG-1000`, `SC-3000`, `MARK-III` | Choose the machine of the next `MACHINE-START` |
-| `CART`, `CART-SIZE` | The cartridge, up to 1 MiB; `CART-CLEAR` fills it with $FF |
+| `CART`, `CART-SIZE` | The cartridge, up to 2 MiB; `CART-CLEAR` fills it with $FF |
 | `LOAD-GAME` | ( c-addr u -- ) Load a game file and its save file (`emu/sega/cartridge.fs`); then `MACHINE-START` |
 | `CHOOSE-KIND` | ( kind -- ) 0, 1 or 2 to choose the machine, -1 to go by the ending of the file |
 | `CHOOSE-MODEL`, `CHOICES-RESET` | `0 CHOOSE-MODEL` selects the existing SMS-compatible configuration. `CHOICES-RESET` clears machine and model overrides for file loading |
@@ -62,7 +62,7 @@ From the TI data sheet (1982) and Sean Young's "TMS9918A" (SMS Power). Where the
 
 - `emu/sega/cartridge.fs` loads `.sg` (SG-1000), `.sc` (SC-3000) and `.sms` (Mark III) files, or a `.zip` with exactly one of them. Case is ignored, and the `._` files of macOS are left out. `CHOOSE-KIND` overrides the ending.
 - A file whose size is 512 more than a multiple of 16 KiB starts with a header of 512 bytes from a copier; it is left out.
-- At most 48 KiB on the SG-1000 and the SC-3000, and 1 MiB on the Mark III.
+- At most 48 KiB on the SG-1000 and the SC-3000, and 2 MiB on the Mark III.
 - SG-1000 and SC-3000: the cartridge at $0000-$BFFF, without a mapper.
   - Chosen here, because no source says which cartridges had RAM where: a cartridge of 32 KiB or less has 16 KiB of RAM at $8000-$BFFF. A game without RAM does not normally use those addresses.
   - BASIC Level III B (32 KiB of RAM) may need more than this.
@@ -164,7 +164,7 @@ The model names `mark3`, `mark3-fm`, `sms-jp`, `sms-export-early` and `sms-expor
 - The state (F11, F12; `emu/sega/state.fs`): one file for each game, game.state beside the game file (`OutRun (World).zip` gives `OutRun (World).state`); F11 writes over the one before. It holds the whole machine as it is between two pictures: the Z80 and its times, the RAM, the cartridge RAM, the mapper, the VDP (VRAM, registers, colour RAM, its times and the picture), the PSG, the pads and the ports. Its header gives the machine, NTSC or PAL, and the size and a sum of the cartridge, and F12 takes only a state of the same game on the same machine; the file is read whole before anything changes. The cartridge RAM comes back with the state, so the next game.sav holds the RAM of the state. F11 and F12 also work while stopped (F2). Each one prints a line in the terminal: "state saved", "state loaded", or why not; the game goes on as it was after an error. A file is written as game.state.new first and then renamed. About 117 KiB; its layout is that of the memory of `sigma` (cells of 8 bytes), so it is for this emulator only. On macOS, F11 may be taken by the system (show the desktop); use fn with it, or turn that off in the keyboard settings.
 - Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
 
-New state files use version 6 and check the model, I/O, VDP, FM, mapper, cartridge RAM capacity and boot policy as well as the existing identifiers. They include the YM2413 state, pending audio integration and compatibility I/O latches. Frozen version 1 through 5 readers accept only configurations available in their respective versions; version 4 retains its independent layout with `DATA-BUS` as the final cell. Versions 1 through 4 cannot be loaded into models 12 through 15. Versions 1 through 5 cannot be loaded into the new MSX mapper configuration. The v5 body and domain are frozen even though v6 has the same body size. A failed load leaves the running machine unchanged. This change does not convert `.sav` files.
+New state files use version 7 and check the model, I/O, VDP, FM, mapper, cartridge RAM capacity and boot policy as well as the existing identifiers. They include the YM2413 state, pending audio integration and compatibility I/O latches. Frozen version 1 through 6 readers accept only configurations available in their respective versions; version 4 retains its independent layout with `DATA-BUS` as the final cell. Versions 1 through 4 cannot be loaded into models 12 through 15. Versions 1 through 5 cannot be loaded into the new MSX mapper configuration. The v5 and v6 bodies and domains are frozen even though those two versions share a body size. Version 7 adds one cell for the multicart linked-window state. Versions 1 through 6 cannot describe the new multicart mappers or SMS ROMs larger than 1 MiB. A failed load leaves the running machine unchanged. This change does not convert `.sav` files.
 
 ### Experimental VDP configurations
 
@@ -186,9 +186,13 @@ These models deliberately adopt compatibility behaviour: Japanese I/O-disable po
 
 Use `--mapper msx` for the ordinary four-register 8 KiB bank layout, for example `sigma emu/sega/play.fs --mapper msx game.sms`. The default stays Sega, and no automatic mapper detection was added. MSX requires an SMS configuration, has no battery RAM, and leaves existing `.sav` files untouched. Its startup values and bank folding are documented compatibility policies. Distinct Nemesis and multicart layouts are excluded; see the [MSX validation](../../MASTER_SYSTEM_MSX_RESULT.md).
 
+### Korean multicarts
+
+The explicit multicart mappers are `korean-188` (tested 128 Hap), `korean-msx` (75/125 in 1), `korean-32k` (11 Hap), and `hicom` (Hi-Com 3 in 1 A/E). For example: `sigma emu/sega/play.fs --mapper korean-msx game.sms`. They have no battery RAM and do not change the default Sega selection. The SMS limit is 2 MiB including correct handling of optional copier headers; see the [contracts, startup approximations and tests](../../MASTER_SYSTEM_MULTICART_RESULT.md).
+
 ### Native YM2413 core
 
-`emu/sega/ym2413.fs` provides a native mono core, tested with 64-bit Sigma 0.15.5. Its `YM-STEP` advances one 72-master-clock model step, not one 48 kHz host sample. Models 13 and 15 connect it to FM ports, mixed player audio and machine state version 6. See the [core results and intentional reference correction](../../MASTER_SYSTEM_FM_CORE.md), and the upstream MIT notice in [LICENSES/emu2413.txt](../../../LICENSES/emu2413.txt). Run `python emu/sega/tests/test_ym2413.py` for the pinned C comparison; the C compiler is needed only for this test.
+`emu/sega/ym2413.fs` provides a native mono core, tested with 64-bit Sigma 0.15.5. Its `YM-STEP` advances one 72-master-clock model step, not one 48 kHz host sample. Models 13 and 15 connect it to FM ports, mixed player audio and machine state version 7. See the [core results and intentional reference correction](../../MASTER_SYSTEM_FM_CORE.md), and the upstream MIT notice in [LICENSES/emu2413.txt](../../../LICENSES/emu2413.txt). Run `python emu/sega/tests/test_ym2413.py` for the pinned C comparison; the C compiler is needed only for this test.
 
 ### The SC-3000 keyboard
 

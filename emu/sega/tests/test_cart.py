@@ -19,7 +19,7 @@ def main():
             (d / name).write_bytes(data); return data
 
         game('a.sg', 16384); game('b.SC', 49152, 0x21, header=True); game('c.sms', 262144, 0x31)
-        game('d.sg', 65536); game('e.txt', 16384); game('f.sms', 32768, 0x41); game('g.sms', 1048576 + 16384)
+        game('d.sg', 65536); game('e.txt', 16384); game('f.sms', 32768, 0x41); game('g.sms', 2097152 + 16384)
         game('h.bin', 8192, 0x51); game('i.sms', 32768, 0x61)
         with zipfile.ZipFile(d / 'one.zip', 'w') as z:
             z.writestr('dir/Game.SMS', bytes(range(256)) * 512); z.writestr('__MACOSX/dir/._Game.SMS', b'x' * 10)

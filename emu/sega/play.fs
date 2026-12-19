@@ -231,7 +231,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  CASE
  -4590 OF ." the game used IM 0 with a byte on the bus that is not RST" ENDOF
  NOT-A-GAME OF ." the file must be .sg, .sc, .sms or .zip (or choose the machine with --sg, --sc or --sms)" ENDOF
- TOO-LARGE OF ." the game is too large: at most 48 KiB on the SG-1000 and the SC-3000, 1 MiB on the Mark III" ENDOF
+ TOO-LARGE OF ." the game is too large: at most 48 KiB on the SG-1000 and the SC-3000, 2 MiB on the Mark III" ENDOF
  NOT-ONE-GAME OF ." the ZIP file must hold exactly one .sg, .sc or .sms file" ENDOF
  BAD-SAVE OF ." the save file (.sav beside the game) cannot be written, or its size is not 32768 bytes" ENDOF
  BAD-SETTING OF ." invalid option or setting; use --help" ENDOF
@@ -249,6 +249,8 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
 : MAPPER-USAGE ( -- )
  ." --mapper sega (default for SMS), codemasters, codemasters-ram (8 KiB RAM), or msx (4 x 8 KiB)." CR
+ ." Korean multicarts: korean-188 (128 Hap), korean-msx (75/125 in 1), korean-32k (11 Hap)." CR
+ ." Hi-Com 3-in-1 cartridges: hicom (32 KiB switching at $FFFF)." CR
  ." Mapper overrides require SMS; Codemasters RAM is kept in .state, not .sav." CR ;
 : USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--mapper NAME] [--pal] FILE" CR
  ." FILE: .sg, .sc, .sms, or a ZIP with one." CR

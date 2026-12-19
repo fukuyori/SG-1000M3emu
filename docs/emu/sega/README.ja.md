@@ -9,7 +9,7 @@
 | 語 | |
 |---|---|
 | `SG-1000`、`SC-3000`、`MARK-III` | 次の `MACHINE-START` の機種を選ぶ |
-| `CART`、`CART-SIZE` | カートリッジ。1 MiB まで。`CART-CLEAR` で $FF にする |
+| `CART`、`CART-SIZE` | カートリッジ。2 MiB まで。`CART-CLEAR` で $FF にする |
 | `LOAD-GAME` | ( c-addr u -- ) ゲームのファイルとセーブのファイルを読む（`emu/sega/cartridge.fs`）。その後で `MACHINE-START` |
 | `CHOOSE-KIND` | ( kind -- ) 0・1・2 で機種を選ぶ。-1 ならファイルの拡張子で選ぶ |
 | `CHOOSE-MODEL`、`CHOICES-RESET` | `0 CHOOSE-MODEL`は従来のSMS互換構成を指定。`CHOICES-RESET`はファイル読み込みの機種・モデル指定を解除する |
@@ -62,7 +62,7 @@ TI のデータシート（1982年）と、Sean Young の「TMS9918A」（SMS Po
 
 - `emu/sega/cartridge.fs` は、`.sg`（SG-1000）、`.sc`（SC-3000）、`.sms`（マークIII）のファイルか、そのどれか1つだけを入れた `.zip` を読みます。大文字と小文字は区別せず、macOS の `._` のファイルは数えません。`CHOOSE-KIND` で拡張子と違う機種を選べます。
 - 大きさが 16 KiB の倍数より 512 多いファイルは、コピー機の 512 バイトのヘッダーが先頭にあるものとして、それを外します。
-- 大きさは、SG-1000 と SC-3000 は 48 KiB まで、マークIII は 1 MiB までです。
+- 大きさは、SG-1000 と SC-3000 は 48 KiB まで、マークIII は 2 MiB までです。
 - SG-1000 と SC-3000：カートリッジは $0000〜$BFFF で、マッパーはありません。
   - どのカートリッジがどこに RAM を持つかの資料がないので、決めました。32 KiB 以下のカートリッジは、$8000〜$BFFF に 16 KiB の RAM を持ちます。RAM のないゲームは、普通はそこを使いません。
   - BASIC Level III B（RAM 32 KiB）は、これでは足りない可能性があります。
@@ -164,7 +164,7 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [-
 - 状態（F11、F12、`emu/sega/state.fs`）：ゲームごとに1つのファイルで、ゲームのファイルの横の game.state です（`OutRun (World).zip` なら `OutRun (World).state`）。F11 は前のものに上書きします。画面と画面の間の機械を全部持ちます：Z80 とその時刻、RAM、カートリッジの RAM、マッパー、VDP（VRAM、レジスター、カラー RAM、時刻、画面）、PSG、パッド、ポート。頭に機種、NTSC か PAL か、カートリッジの大きさと合計を書き、F12 は同じ機種の同じゲームの状態だけを受け取ります。何かを変える前にファイルを全部読みます。カートリッジの RAM も状態と一緒に戻るので、次の game.sav は状態の RAM になります。F11 と F12 は一時停止中（F2）にも使えます。どちらも端末に1行（「state saved」「state loaded」か、できない理由）を書き、できなかった時はゲームはそのまま続きます。ファイルは game.state.new に書いてから名前を変えます。大きさは 約117 KiB で、中身は `sigma` のメモリーのままの形（セルは8バイト）なので、このエミュレーター専用です。macOS では F11 をシステムが使う（デスクトップを表示）ことがあるので、fn と一緒に押すか、キーボードの設定で切ってください。
 - 色。TMS9918A：データシートの表 2-3 から求めました。表は Y、R-Y、B-Y を電圧で示し、色のない時の R-Y と B-Y は 0.47 です。R = Y + (R-Y − 0.47)、B = Y + (B-Y − 0.47)、G = (Y − 0.299 R − 0.114 B) / 0.587 で、それぞれ 0〜1 です。色 0〜15 は 000000、000000、21C842、5EDC78、5455ED、7D76FC、D4524C、42ECF5、FC5554、FF7978、D4C154、E6CE80、21B03B、C95BBA、CCCCCC、FFFFFF です。マークIII：色の2ビットずつが 0、85、170、255 です。
 
-状態ファイルは形式6で保存し、従来の識別情報に加えてモデル、I/O、VDP、FM、マッパー、カートリッジRAM容量、起動方針を照合します。YM2413本体、未完の音声積算、互換I/Oのラッチとカウンターも保存します。形式1〜5は独立した旧レイアウトと受入構成を固定しています。形式4は末尾がDATA-BUSのままです。形式1〜4は新モデル12〜15へ、形式1〜5は新MSX方式へ読み込めません。形式5と6のbodyサイズは同じですが、versionと構成の意味を区別します。読込失敗時は実行中の状態を変えず、`.sav`もこの形式変更では変換しません。
+状態ファイルは形式7で保存し、従来の識別情報に加えてモデル、I/O、VDP、FM、マッパー、カートリッジRAM容量、起動方針を照合します。YM2413本体、未完の音声積算、互換I/Oのラッチとカウンターも保存します。形式1〜6は独立した旧レイアウトと受入構成を固定しています。形式4は末尾がDATA-BUSのままです。形式1〜4は新モデル12〜15へ、形式1〜5は新MSX方式へ読み込めません。形式5と6のbodyサイズは同じですが、versionと構成の意味を区別します。形式7は複数ゲームの初期窓連動状態を1セル追加します。旧形式1〜6は新しい複数ゲーム方式やSMSの1 MiB超ROMへ読み込めません。読込失敗時は実行中の状態を変えず、`.sav`もこの形式変更では変換しません。
 
 ### 実験用のVDP構成
 
@@ -180,9 +180,13 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [-
 
 `--mapper msx`で通常MSXの4レジスター・8 KiB切替を選べます。例：`sigma emu/sega/play.fs --mapper msx game.sms`。既定はセガ方式のままで、自動判定は追加していません。SMS系専用で、既存の`.sav`は読み書きしません。初期値と容量外バンクの折返しは互換方針です。Nemesis固有の先頭ページや各複数ゲーム方式は含めず、[実装と検証結果](../../MASTER_SYSTEM_MSX_RESULT.md)へ分けて記録しています。
 
+### 複数ゲーム用マッパー
+
+複数ゲーム用は通常MSXと分け、128 Hap用`korean-188`、75/125用`korean-msx`、11 Hap用`korean-32k`、Hi-Com A/E用`hicom`を選びます。例：`sigma emu/sega/play.fs --mapper korean-msx game.sms`。追加RAMやバッテリー保存はなく、既定Segaも維持します。[初期値・写像の互換方針と試験](../../MASTER_SYSTEM_MULTICART_RESULT.md)を参照してください。
+
 ### NTSCのI/O・FM互換構成
 
-`--model jp-compat`、`jp-fm-compat`、`mark3-compat`、`mark3-fm-compat`で、新モデル12〜15を選べます。NTSC限定で、例えば `sigma emu/sega/play.fs --model jp-fm-compat game.sms` と実行します。予約済みの実機名は引き続き拒否します。日本版bit2はMAME互換の極性、FMカウンターは走査線単位の近似、Mark IIIの音源切替はデジタル消音を採用しました。起動値、保持バス、音量比、再標本化も近似を含み、実機と同一の回路・音質を確認した構成ではありません。[採用方針と差分](../../MASTER_SYSTEM_COMPAT_DESIGN.md)を参照してください。FMなしのPSG出力は従来方式を維持し、FM付きだけ両音源を区間の重み付き平均で混合します。`emu/sega/ym2413.fs`の音源本体をFMポート・音声出力・形式6へ接続しました。64 bitのSigma 0.15.5で検証し、`YM-STEP`は72マスタークロック分で、48 kHz標本とは区別します。[単体結果と参照元への意図的補正](../../MASTER_SYSTEM_FM_CORE.md)、[MITの著作権・許諾文](../../../LICENSES/emu2413.txt)を参照してください。`python emu/sega/tests/test_ym2413.py`で固定Cとの比較を実行でき、Cコンパイラーはこの試験だけに必要です。
+`--model jp-compat`、`jp-fm-compat`、`mark3-compat`、`mark3-fm-compat`で、新モデル12〜15を選べます。NTSC限定で、例えば `sigma emu/sega/play.fs --model jp-fm-compat game.sms` と実行します。予約済みの実機名は引き続き拒否します。日本版bit2はMAME互換の極性、FMカウンターは走査線単位の近似、Mark IIIの音源切替はデジタル消音を採用しました。起動値、保持バス、音量比、再標本化も近似を含み、実機と同一の回路・音質を確認した構成ではありません。[採用方針と差分](../../MASTER_SYSTEM_COMPAT_DESIGN.md)を参照してください。FMなしのPSG出力は従来方式を維持し、FM付きだけ両音源を区間の重み付き平均で混合します。`emu/sega/ym2413.fs`の音源本体をFMポート・音声出力・形式7へ接続しました。64 bitのSigma 0.15.5で検証し、`YM-STEP`は72マスタークロック分で、48 kHz標本とは区別します。[単体結果と参照元への意図的補正](../../MASTER_SYSTEM_FM_CORE.md)、[MITの著作権・許諾文](../../../LICENSES/emu2413.txt)を参照してください。`python emu/sega/tests/test_ym2413.py`で固定Cとの比較を実行でき、Cコンパイラーはこの試験だけに必要です。
 
 ### SC-3000 のキーボード
 

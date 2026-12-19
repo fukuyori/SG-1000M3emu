@@ -3,7 +3,7 @@
 \ - A file: .sg (SG-1000), .sc (SC-3000), .sms (Mark III), or a .zip with exactly one of them; case is ignored.
 \   CHOOSE-KIND (0 1 2, or -1 for none) overrides the ending. A file whose size is 512 more than a multiple of
 \   16 KiB starts with a header of 512 bytes (from a copier), which is left out.
-\ - Sizes: at most 48 KiB on the SG-1000 and the SC-3000, 1 MiB on the Mark III; at least 1 byte.
+\ - Sizes: at most 48 KiB on the SG-1000 and the SC-3000, 2 MiB on the Mark III; at least 1 byte.
 \ - The cartridge RAM of the Mark III (32 KiB) is kept in game.sav beside game.sms or game.zip, once the game has put
 \   it in slot 2 (no header says whether a cartridge has a battery). The file holds just these bytes; one of
 \   another size is not used, and stays as it is.
@@ -75,7 +75,7 @@ CREATE NEXT-STATE 1024 ALLOT VARIABLE NEXT-STATE#
  LOADED-RAM CART-RAM SAVE-SIZE MOVE LOADED-RAM SAVED-RAM SAVE-SIZE MOVE ;
 
 \ ---- ZIP files
-$100000 512 + CONSTANT ZIP-LIMIT
+CART-LIMIT 512 + CONSTANT ZIP-LIMIT
 VARIABLE ZIP-KIND
 : ZIP-TAKE { bytes size i zip -- } bytes size i zip ZIP-READ THROW bytes SWAP ZIP-KIND @ CARTRIDGE! ;
 : ZIP-GAME { zip | found count -- }

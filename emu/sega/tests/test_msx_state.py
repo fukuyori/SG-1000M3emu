@@ -73,7 +73,7 @@ VARIABLE PCM-HASH
                 pcm = run(prepare + '8 GO MAP-CHECK DUMP TRACE SAVE-STORE')
                 expected = dump.read_bytes()
                 payload = state.read_bytes()
-                assert struct.unpack_from('<Q', payload, 10)[0] == 6
+                assert struct.unpack_from('<Q', payload, 10)[0] == 7
                 assert struct.unpack_from('<Q', payload, 10 + 10 * 8)[0] == 4
                 for lead in ('', '3 GO 1 0 WRITE 2 1 WRITE 3 2 WRITE 4 3 WRITE '):
                     assert run(setup + lead + 'STATE-LOAD MAP-CHECK 8 GO DUMP TRACE SAVE-STORE') == pcm
@@ -94,7 +94,7 @@ VARIABLE PCM-HASH
         run(setup + 'SELECT 3 GO STATE-SAVE')
         valid = state.read_bytes()
         sizes = {1: 58 + 107524, 2: 114 + 107524, 3: 114 + 119820,
-                 4: 114 + 119828, 5: len(valid)}
+                 4: 114 + 119828, 5: 114 + 127516}
         for version, size in sizes.items():
             old = bytearray(valid[:58] + valid[114:114 + 107524] if version == 1 else valid[:size])
             struct.pack_into('<Q', old, 10, version)
@@ -116,6 +116,7 @@ VARIABLE PCM-HASH
         # The historical implementation produces the actual v5 files. Mapper2
         # avoids .sav reads because the protected file deliberately has another size.
         old_common = common.replace('4 CHOOSE-MAPPER', '2 CHOOSE-MAPPER')
+        frozen_common = old_common.replace('DUMP STATE-AREA PARTS-OUT', 'DUMP STATE-AREA V5-PARTS-OUT').replace('STATE-AREA PARTS-SIZE @ R@ WRITE-FILE', 'STATE-AREA V5-SIZE @ R@ WRITE-FILE')
         for model in MODELS:
             for pal in ((False, True) if model < 12 else (False,)):
                 setup = f'LOAD {model} MODEL-ID ! {-int(pal)} PAL? ! MACHINE-START TONE\n'
@@ -123,7 +124,7 @@ VARIABLE PCM-HASH
                 expected = dump.read_bytes()
                 assert struct.unpack_from('<Q', state.read_bytes(), 10)[0] == 5
                 for lead in ('', '2 GO '):
-                    assert run(setup + lead + 'STATE-LOAD 8 GO DUMP TRACE', old_common) == pcm
+                    assert run(setup + lead + 'STATE-LOAD 8 GO DUMP TRACE', frozen_common) == pcm
                     assert dump.read_bytes() == expected, (model, pal, 'historical v5 continuation')
                     assert sav.read_bytes() == protected
                     checks += 1

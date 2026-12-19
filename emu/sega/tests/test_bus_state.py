@@ -39,7 +39,7 @@ S" {state.as_posix()}" DUP STATE-FILE# ! STATE-FILE SWAP MOVE
                 run(setup + '20 GO DATA-BUS @ 254 = ASSERT STATE-SAVE 5 GO DUMP')
                 expected = dump.read_bytes()
                 payload = state.read_bytes()
-                assert struct.unpack_from('<Q', payload, 10)[0] == 6
+                assert struct.unpack_from('<Q', payload, 10)[0] == 7
                 assert struct.unpack_from('<Q', payload, 114 + 119820)[0] == 254
                 run(setup + 'STATE-LOAD DATA-BUS @ 254 = ASSERT EMPTY-BUS@ 254 = ASSERT 5 GO DUMP')
                 assert dump.read_bytes() == expected, (model, pal, 'new-process continuation')

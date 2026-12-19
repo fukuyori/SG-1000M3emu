@@ -6,6 +6,7 @@
 - README.md、docs/emu/sega/README.md、README.ja.md：必要なSigma版、使用方法、互換性、変更後の試験結果。
 - emu/sega/state.fsのSTATE-VERSION：保存形式を変える場合のみ。旧形式の読み込み方針と試験も更新する。
   - 形式6では旧V5表と受入構成を固定し、新MSXマッパーへの旧形式1〜5の読込みを拒否する。bodyのサイズが同じでもversionの意味を維持する。
+  - 形式7は旧V6表・容量と方式のdomainを固定し、MAPPER-LINKEDを追加する。新複数ゲーム方式と1MiB超ROMへ旧状態を変換しない。ROM上限・ZIP内非圧縮サイズ・CLIの実際のhelp・英日説明も同時に更新する。
 - scripts/build-release.ps1：単体実行ファイル名、収録ファイル、依存物、起動確認。
 - LICENSES/emu2413.txtとscripts/build-release.ps1：YM2413はプレイヤーへ組込み済み。上流の著作権・MIT許諾文を配布先licenses/emu2413.txtへ収録する。
 - 今後作成するInno Setup定義・インストーラー作成スクリプト：表示する版、出力名、-Sign／CODESIGN_CERTによる実行ファイル・インストーラー・アンインストーラーの署名。

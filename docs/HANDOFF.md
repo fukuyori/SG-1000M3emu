@@ -1,5 +1,17 @@
 # 引継ぎ
 
+## 現在の位置（2026-12-19、複数ゲーム4方式・75件の監査後）
+
+3310（3311〜3313、3318）で新mapper5/korean-188、6/korean-msx、7/korean-32k、8/hicomと2MiB上限を実装・検証した。[複数ゲーム結果](MASTER_SYSTEM_MULTICART_RESULT.md)、[75件監査](MASTER_SYSTEM_STAGE6_RESULT.md)を参照。既定Sega、旧モデル0〜15、SG/SC48KiB上限を維持し、自動判定は追加していない。形式7はV6固定表の末尾へMAPPER-LINKED1セルを追加、body127524/file127638。旧v1〜v6を新mapperや新容量へ偽装して読むことは拒否する。
+
+独立境界81917件、Hi-Com31473件、loader76ケース844値/16sav保護、state125件が成功。旧状態198/IO状態180/バス状態36/高さ23/MSX状態110/FM状態117/保存188欠落0、旧IO415/バス166/cart21/mapper41/mapper状態28/player335、MSX65099/互換IO383/CLI57・20も成功。原本75件の短時間実行は例外0で、全原本ZIPと段階0内容ハッシュ不変。これは全ゲーム・全ステージが正しいという意味ではない。
+
+600frameで黒かった4件は1800frameまで確認し、既存compatでゲーム画面へ到達。11Hapは起動ロゴをボタン1で進めてから選択し、GhostHouseのゲーム画面、ボタン2の後bank2×3書込み→Satellite7タイトルも確認。パレット強制変更やGG I/Oを正式コードへ追加していない。BIOS入りSonicはSOFTWARE ERRORで、BIOS分離・実行は未対応。SGのCastle/台湾King'sValleyは特殊RAMの資料と既存近似が異なるため、正確な対応済みとはしない。[次段階の範囲案](MASTER_SYSTEM_SG_RAM_SCOPE.md)へ整理した。
+
+個別設定・画面種別・未確認は`.work/mastersystem-stage6/validation-inventory.json`、ログ/PNG/再現スクリプトも同フォルダー。全件のmanual_playはnot tested。ROM・画像・私的ログはGit除外。PATHSigma0.15.5、実行メイン集約、子の昇格要求なし、ビルド・配布・タグ・リリースなし。
+
+次は既に指示済みの配布スクリプト要件を独立して整える。scripts/build-release.ps1とsign.ps1は存在、Inno Setupスクリプトは未作成。ISCCはPATHでC:\Program Files (x86)\Inno Setup 6\ISCC.exeを確認した。署名は-Sign/CODESIGN_CERT、uninstallerも対象、試験用の未署名パッケージ作成だけは許可済み。実機仕様3190/3246と、次段階のSG特殊RAM・BIOS・一般GGを未解決のまま全実装の待機条件に戻さない。
+
 ## 現在の位置（2026-12-19、通常MSXマッパーの実装後）
 
 段階6の独立調査3292〜3294で、Super Boy IIIの黒画面をMSXバンク切替の未対応まで絞った。3297（子3298〜3300）で通常MSXをMAPPER-KIND4、`--mapper msx`として実装・検証。[MSX結果](MASTER_SYSTEM_MSX_RESULT.md)を参照。既定Sega、ROM1MiB上限、旧マッパーの意味は維持し、自動判定は追加していない。新形式6は旧v5のbody127516とdomainを凍結し、旧形式を新MSXへ偽装して読むことを拒否する。

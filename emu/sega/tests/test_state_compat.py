@@ -95,7 +95,7 @@ def main():
             source = prelude(game, state, actual, pal)
             run(ROOT, source + '5 GO STATE-SAVE 10 GO DUMP')
             v2 = state.read_bytes()
-            check(struct.unpack_from('<Q', v2, 10)[0] == 6, 'save was not v6')
+            check(struct.unpack_from('<Q', v2, 10)[0] == 7, 'save was not v7')
             expected_v2 = actual.read_bytes()
             run(ROOT, source + 'STATE-LOAD 10 GO DUMP')
             check(expected_v2 == actual.read_bytes(), f'{extension}: v2 continuation')

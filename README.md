@@ -14,6 +14,8 @@ For the Japanese FM compatibility model: `sigma emu/sega/play.fs --model jp-fm-c
 
 For cartridges using the ordinary MSX/Zemina bank layout, select `--mapper msx`. The default mapper stays Sega; the MSX option is explicit and does not cover distinct multicart layouts. See the [MSX results](docs/MASTER_SYSTEM_MSX_RESULT.md).
 
+Korean multicarts use separate options: `korean-188` for the tested 128 Hap, `korean-msx` for 75/125 in 1, `korean-32k` for 11 Hap, and `hicom` for the tested Hi-Com 3-in-1 A/E. SMS ROMs now support up to 2 MiB; SG/SC remain limited to 48 KiB. See the [multicart results](docs/MASTER_SYSTEM_MULTICART_RESULT.md) and [75-file audit and limits](docs/MASTER_SYSTEM_STAGE6_RESULT.md).
+
 Keys and the rest: [docs/emu/sega](docs/emu/sega/README.md).
 
 Compatibility extensions: [plan](docs/MASTER_SYSTEM_PLAN.md) and [experimental VDP validation](docs/MASTER_SYSTEM_STAGE3.md) (Japanese). Existing command-line configurations remain unchanged; new real-machine presets are still reserved.
