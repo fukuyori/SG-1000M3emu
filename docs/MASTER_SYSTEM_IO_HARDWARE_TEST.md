@@ -2,6 +2,8 @@
 
 2026-12-19、tque 3246。**未実施の手順書**であり、実機結果ではない。診断ROMは未実装。既知の資料と未確定事項は[調査記録](MASTER_SYSTEM_IO_FACTS.md)を参照。
 
+後続の確認で、レモンには実機環境がないと分かった。3246は未完了のまま保留し、保護を解除しない。実機の購入や他者への検証依頼も行わず、[FMの独立準備](MASTER_SYSTEM_FM_PLAN.md)へ進めた。以下の手順は実施済みの証拠として扱わない。
+
 ## 調べること
 
 日本版SMSの$3E bit2について、同じ基板・同じ起動条件で0と1のどちらがパッドの読出しを切り離すかを確認する。Charles MacDonaldの2016-05-31報告はクリアで無効とし、一般のPort $3E表はセットで無効としている。この相違を利用者の好みで選んで解消したことにはしない。[一次報告](https://www.smspower.org/forums/15878-SG1000IISEGAMARKIIIAndJAPSMSSchematic)、[一般表](https://www.smspower.org/Development/Port3E)
