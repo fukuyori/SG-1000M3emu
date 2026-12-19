@@ -2,6 +2,8 @@
 
 2026-12-19、tque 3252。資料調査のみ。音源の実装・音声試験は行っていない。レモンには実機測定環境がないため、公開された測定者の一次報告を調べた。段階4が完了したという意味ではない。
 
+本書は準備時点の調査記録。その後に承認されたemu2413由来の単体実装・比較は[音源本体の記録](MASTER_SYSTEM_FM_CORE.md)へ分けた。参照元の音色値が得られたことと、実機ROMやアナログ出力を独立に検証できたことは区別する。
+
 ## 公式資料から確定できる範囲
 
 YamahaのApplication Manualのスキャンは[Grauwの保存PDF](https://map.grauw.nl/resources/sound/yamaha_ym2413_frs.pdf)、[MaximのHTML化資料](https://www.smspower.org/maxim/Documents/YM2413ApplicationManual)から参照できる。PDFの表紙は1987.9の資料として掲載され、HTMLは補足・訂正を含むと明記されている。Yamahaの現行公式サイト配布物とは区別する。今回PDFはテキスト抽出できず、HTMLと検索で確認できたメーカー資料を照合した。全文・図・音色表の転載は行わない。

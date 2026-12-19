@@ -176,6 +176,10 @@ Internal control experiments 6/7/8 add export-early/export-late/Japanese I/O wit
 
 Internal held-bus experiments 9/10/11 use the same export-early/export-late/Japanese I/O and VDP choices as 6/7/8, with boot policy 3. The user approved a digital approximation that retains the last CPU data-bus value in `DATA-BUS`, separately from the interrupt-acknowledge `BUS-BYTE`. These new configurations use that retained value for unconnected reads; 6/7/8 still throw -4625. Unsupported Japanese I/O-disable settings still throw -4626. This does not model electrical decay, capacitance or cartridge pull-ups, and it does not enable the reserved real-machine CLI presets. Validation and limitations are recorded in the [bus results](../../MASTER_SYSTEM_BUS_RESULT.md).
 
+### Standalone YM2413 experiment
+
+`emu/sega/ym2413.fs` provides a standalone native mono core, tested with 64-bit Sigma 0.15.5. Its `YM-STEP` advances one 72-master-clock model step, not one 48 kHz host sample. The core is not connected to the game player, FM ports, PSG mixing or machine state files. See the [core results and intentional reference correction](../../MASTER_SYSTEM_FM_CORE.md), and the upstream MIT notice in [LICENSES/emu2413.txt](../../../LICENSES/emu2413.txt). Run `python emu/sega/tests/test_ym2413.py` for the pinned C comparison; the C compiler is needed only for this test.
+
 ### The SC-3000 keyboard
 
 From Charles MacDonald's "Sega SC-3000H hardware notes" (section 5). Each key of the PC is read where it is, so the keys of the SC-3000 are where they are on a Japanese keyboard; on a US keyboard the signs are on the keys in the same places. In a terminal, which gives only characters, the letters, digits, signs, Enter, Backspace, Home, Insert, Delete, End and the arrows count.

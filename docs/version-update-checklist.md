@@ -6,6 +6,7 @@
 - README.md、docs/emu/sega/README.md、README.ja.md：必要なSigma版、使用方法、互換性、変更後の試験結果。
 - emu/sega/state.fsのSTATE-VERSION：保存形式を変える場合のみ。旧形式の読み込み方針と試験も更新する。
 - scripts/build-release.ps1：単体実行ファイル名、収録ファイル、依存物、起動確認。
+- LICENSES/emu2413.txt：YM2413音源を配布用実行ファイルへ組み込む段階で、上流の著作権・MIT許諾文もlicensesへ収録する。現在の単体音源はプレイヤーのSAVESYS経路へまだ組み込んでいない。
 - 今後作成するInno Setup定義・インストーラー作成スクリプト：表示する版、出力名、-Sign／CODESIGN_CERTによる実行ファイル・インストーラー・アンインストーラーの署名。
 - docs/HANDOFF.md：実装済み・検証済み・未確認の範囲。
 

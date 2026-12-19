@@ -2,6 +2,8 @@
 
 An emulator of the Sega SG-1000, SC-3000 and Mark III / Master System, written in Forth for [FORTH/Sigma](https://github.com/fukuyori/ForthSigma) (0.15.1 or later, the full version). Work in progress: the plan is [docs/PLAN.md](docs/PLAN.md) (in Japanese).
 
+The experimental [YM2413 core](docs/MASTER_SYSTEM_FM_CORE.md) runs standalone in Forth and has been compared with a pinned emu2413 reference using Sigma 0.15.5. It is not yet connected to game ports, PSG mixing or player audio.
+
 To play a game (`.sg`, `.sc`, `.sms`, or a `.zip` with one), from the repository root:
 
 ```
