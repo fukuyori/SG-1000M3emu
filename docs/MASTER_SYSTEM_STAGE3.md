@@ -1,6 +1,6 @@
 # 段階3：後期VDPと可変表示行数
 
-2026-12-19。3210・3211の実装と、3212の合成・回帰検証。**224行を使う実ゲームでの確認は未実施**で、段階3の親タスクはその確認を残している。[仕様](MASTER_SYSTEM_VDP_SPEC.md)、[状態移行設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)の方針Aに従う。
+2026-12-19。3210・3211の実装と、3212の合成・回帰・提供ROM検証。[追加検証](MASTER_SYSTEM_DEMO_STAGE3.md)で、提供ROMの224行切替・保存復元と、オリジナル診断ROMの可視224／240行・全画素・保存復元を確認し、段階3を完了した。**市販ゲームの224行場面は未確認**のまま。[仕様](MASTER_SYSTEM_VDP_SPEC.md)、[状態移行設計](MASTER_SYSTEM_VDP_STATE_DESIGN.md)の方針Aに従う。
 
 ## 実装範囲
 
@@ -34,6 +34,8 @@ Windows、Ryzen 7 7700。実行はPowerShellからPATH上の`sigma`を使用し�
 | `python emu/sega/tests/test_mapper_state.py` | 28件、差異0 |
 | `python emu/sega/tests/test_state_height.py` | 23シナリオ、失敗0 |
 | `python emu/sega/tests/test_vdp_output.py` | 6シナリオ、失敗0 |
+| `python emu/sega/tests/test_retroregen_state.py PATH/TO/RetroRegen-SMS-Test-latest.zip` | 実ROMの224行状態から4通り×20フレームの全PARTS・PCM、差異0 |
+| `python emu/sega/tests/test_vdp_rom.py` | CPU経由の全画素・保存復元15シナリオ、差異0 |
 | `python emu/sega/tests/compare_sega.py (Get-Command sigma).Source 64 1 6 PROFILE`、PROFILE＝0／4／5 | 各64本×6フレーム、差異0 |
 | `sigma emu/sega/play.fs --help` | 既存の選択肢と未実装プリセットの表記を確認 |
 
@@ -60,6 +62,6 @@ SMSの3例では処理時間が増加したが、NTSCの16.69ms／PALの20.12ms�
 
 提供済み`TestSuite-SMS-0.36.zip`を元ZIPのまま内部モデル5で起動し、ボタン1でVideo Testsを開いた。メニューは目視確認したが、有効高さは192行のまま。224／240行の選択肢は確認できず、224行ゲームでの成功例とは扱わない。ROMの機種判定表示は実験構成を分類した結果であり、実機プリセットの完成を意味しない。
 
-224行を使う実ゲームでの描画・保存復元、全75本の長時間試験、公開VDP試験の全項目、実機との高さ変更時刻の照合は未実施。NTSC240の同期乱れ、R3／R4の未調査の名前表副作用等は対象外のまま。段階3の親は224行使用ROMの確認を残して未完了とし、次段階へ進む前に扱いを確認する。
+この後、提供ROMの追加検証とオリジナル診断ROMのCPU経由の継続描画を行った。[追加結果](MASTER_SYSTEM_DEMO_STAGE3.md)。段階3のROM経由の検証はこの組合せで完了とし、上のSMS Test Suiteのメニューだけを根拠にはしない。市販ゲームの224行場面、全75本の長時間試験、公開VDP試験の全項目、実機との高さ変更時刻の照合は未実施。NTSC240の同期乱れ、R3／R4の未調査の名前表副作用等は対象外のまま。
 
 私的な実行ログ・画面・測定値はGit除外の`.work/mastersystem-stage3/`。ROMはコピー・変更・Git登録していない。版番号の変更、ビルド・パッケージ・タグ・リリースは行っていない。
