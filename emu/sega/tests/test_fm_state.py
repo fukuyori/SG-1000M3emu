@@ -1,4 +1,4 @@
-"""v5 FM state continuation, defensive candidate validation and real v4 migration."""
+"""Current FM state continuation, defensive candidate validation and real v4 migration."""
 from pathlib import Path
 import struct
 import subprocess
@@ -37,7 +37,7 @@ VARIABLE PCM-HASH
             for mapper in (1,2,3):
                 setup=f'{model} MODEL-ID ! {mapper} MAPPER-KIND ! MACHINE-START TONE\n'
                 pcm=run(setup+'7 GO STATE-SAVE 8 GO DUMP TRACE');expected=dump.read_bytes()
-                assert struct.unpack_from('<Q',state.read_bytes(),10)[0]==5
+                assert struct.unpack_from('<Q',state.read_bytes(),10)[0]==6
                 assert run(setup+'STATE-LOAD 8 GO DUMP TRACE')==pcm
                 assert dump.read_bytes()==expected,(model,mapper,'new')
                 assert run(setup+'3 GO STATE-LOAD 8 GO DUMP TRACE')==pcm
@@ -111,6 +111,6 @@ VARIABLE PCM-HASH
                 for lead in ('','2 GO '):
                     assert run(setup+lead+'STATE-LOAD 8 GO DUMP TRACE',frozen)==pcm
                     assert dump.read_bytes()==expected,(model,pal,'v4 continuation');count+=1
-    print(f'{count} FM v5 continuation/validation/historical-v4 checks, 0 wrong')
+    print(f'{count} FM continuation/validation/historical-v4 checks, 0 wrong')
 
 if __name__=='__main__': main()

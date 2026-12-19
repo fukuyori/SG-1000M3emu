@@ -44,7 +44,7 @@ VARIABLE IS-SC VARIABLE IS-SMS \ the machine running
 \ as it is when one of them is written. A bank past the end of the cartridge: the number is taken modulo the next
 \ power of 2, then modulo the number of banks. $FFFC bit 3 puts the cartridge RAM in slot 2, bit 2 its second
 \ 16 KiB. At power on $FFFC-$FFFF are 0, 0, 1, 2 (the 315-5235). Not done: $FFFC bit 4 (cartridge RAM at $C000),
-\ bit 7 (writes to the ROM); port $3E; mappers other than Sega and Codemasters.
+\ bit 7 (writes to the ROM); nonstandard mappers other than the explicit Codemasters/MSX variants.
 \ The SG-1000 and the SC-3000 see the first 48 KiB of the cartridge at $0000-$BFFF, without a mapper. Chosen here,
 \ without a source on which cartridges had RAM where: a cartridge of 32 KiB or less has 16 KiB of RAM at
 \ $8000-$BFFF (the first 16 KiB of CART-RAM, not kept in a file).
@@ -61,6 +61,8 @@ CREATE MAPPER 4 ALLOT \ $FFFC-$FFFF as written
 CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
 : BANK# ( n -- bank ) \ past the end: modulo
  CART-SIZE @ 16383 + 14 RSHIFT 1 MAX { count } 1 BEGIN DUP count < WHILE 2* REPEAT 1- AND count MOD ;
+: BANK8# ( n -- bank ) \ same explicit digital folding policy, in 8KiB units
+ CART-SIZE @ 8191 + 13 RSHIFT 1 MAX { count } 1 BEGIN DUP count < WHILE 2* REPEAT 1- AND count MOD ;
 : SHIFT ( -- n ) MAPPER C@ 3 AND CASE 0 OF 0 ENDOF 1 OF $18 ENDOF 2 OF $10 ENDOF 3 OF 8 ENDOF ENDCASE ;
 : BANK-AT ( slot -- host ) CELLS BANKS + @ 14 LSHIFT CART + ;
 : MAP-SEGA-SLOTS ( -- )
@@ -71,10 +73,15 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
  3 0 DO I BANK-AT I 64 * 64 MAP-ROM LOOP
  MAPPER-KIND @ 3 = MAPPER 2 + C@ 128 AND 0<> AND IF
   CART-RAM 160 32 MAP-RAM -1 CART-RAM-USED ! THEN ;
+: MSX-BANK-AT ( register -- host ) MAPPER + C@ BANK8# 13 LSHIFT CART + ;
+: MAP-MSX-SLOTS ( -- )
+ CART 0 64 MAP-ROM 2 MSX-BANK-AT 64 32 MAP-ROM 3 MSX-BANK-AT 96 32 MAP-ROM
+ 0 MSX-BANK-AT 128 32 MAP-ROM 1 MSX-BANK-AT 160 32 MAP-ROM ;
 : CART-CONNECTED? ( -- flag ) CONTROLLED-MEMORY? 0= MEMORY-CONTROL @ 64 AND 0= OR ;
 : WRAM-CONNECTED? ( -- flag ) CONTROLLED-MEMORY? 0= MEMORY-CONTROL @ 16 AND 0= OR ;
 : MAP-SLOTS ( -- ) CART-CONNECTED? 0= IF 0 192 MAP-IO EXIT THEN
- MAPPER-KIND @ 1 = IF MAP-SEGA-SLOTS ELSE MAP-CM-SLOTS THEN ;
+ MAPPER-KIND @ CASE 1 OF MAP-SEGA-SLOTS ENDOF 2 OF MAP-CM-SLOTS ENDOF
+  3 OF MAP-CM-SLOTS ENDOF 4 OF MAP-MSX-SLOTS ENDOF BAD-MAPPER THROW ENDCASE ;
 : MEMORY-REMAP ( -- ) \ rebuild connectivity from saved latches without changing machine provenance
  CONTROLLED-MEMORY? 0= IF MAP-SLOTS EXIT THEN CART-RAM-USED @ >R
  WRAM-CONNECTED? IF 64 0 DO WRAM I 32 MOD 256 * + $C0 I + 1 MAP-RAM LOOP
@@ -92,7 +99,9 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
  TUCK MAPPER + C! IF 3 0 DO MAPPER I + 1+ C@ SHIFT + BANK# BANKS I CELLS + ! LOOP THEN MAP-SLOTS ;
 : SEGA-WRITE ( byte address -- )
  DUP $C000 < IF
-  CART-CONNECTED? MAPPER-KIND @ 1 > AND IF 14 RSHIFT CM-MAPPER! ELSE 2DROP THEN EXIT THEN
+  CART-CONNECTED? 0= IF 2DROP EXIT THEN
+  MAPPER-KIND @ 4 = IF DUP 4 < IF MAPPER + C! MAP-SLOTS ELSE 2DROP THEN EXIT THEN
+  MAPPER-KIND @ 2 4 WITHIN IF 14 RSHIFT CM-MAPPER! ELSE 2DROP THEN EXIT THEN
  WRAM-CONNECTED? IF 2DUP $1FFF AND WRAM + C! THEN
  CART-CONNECTED? 0= MAPPER-KIND @ 1 <> OR IF 2DROP EXIT THEN
  DUP $FFFC < IF 2DROP EXIT THEN $FFFC - MAPPER! ;
@@ -100,7 +109,9 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
  BUS-RESET ['] SEGA-READ IO-READ-XT ! ['] SEGA-WRITE IO-WRITE-XT ! CART 0 192 MAP-ROM IS-SMS @ IF 8192 ELSE IS-SC @ IF 2048 ELSE 1024 THEN THEN { size }
  64 0 DO WRAM I 256 * size MOD + $C0 I + 1 MAP-RAM LOOP
  0 MAPPER C! 0 1 MAPPER + C! 1 2 MAPPER + C! 2 3 MAPPER + C! 0 BANKS ! 1 BANK# BANKS CELL+ ! 2 BANK# BANKS 2 CELLS + !
- MAPPER-KIND @ 1 > IF 0 3 MAPPER + C! 0 BANKS 2 CELLS + ! THEN
+ MAPPER-KIND @ 2 4 WITHIN IF 0 3 MAPPER + C! 0 BANKS 2 CELLS + ! THEN
+ MAPPER-KIND @ 4 = IF 2 MAPPER C! 3 MAPPER 1+ C! 0 MAPPER 2 + C! 1 MAPPER 3 + C!
+  BANKS 3 CELLS ERASE THEN
  IS-SMS @ IF WRAM $1F00 + 255 1 MAP-ROM MAP-SLOTS EXIT THEN CART-SIZE @ 32768 > 0= IF CART-RAM 128 64 MAP-RAM THEN ;
 
 INCLUDE emu/sega/fm-audio.fs

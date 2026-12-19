@@ -12,6 +12,8 @@ sigma emu/sega/play.fs game.sms
 
 For the Japanese FM compatibility model: `sigma emu/sega/play.fs --model jp-fm-compat game.sms`. FM-free counterparts are `jp-compat` and `mark3-compat`.
 
+For cartridges using the ordinary MSX/Zemina bank layout, select `--mapper msx`. The default mapper stays Sega; the MSX option is explicit and does not cover distinct multicart layouts. See the [MSX results](docs/MASTER_SYSTEM_MSX_RESULT.md).
+
 Keys and the rest: [docs/emu/sega](docs/emu/sega/README.md).
 
 Compatibility extensions: [plan](docs/MASTER_SYSTEM_PLAN.md) and [experimental VDP validation](docs/MASTER_SYSTEM_STAGE3.md) (Japanese). Existing command-line configurations remain unchanged; new real-machine presets are still reserved.

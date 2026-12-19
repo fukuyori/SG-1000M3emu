@@ -245,10 +245,10 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  BAD-STATE OF ." the state file (.state beside the game) is not one of this version" ENDOF
  STATE-OTHER OF ." the state file is of another game, machine, or of NTSC / PAL" ENDOF
  NO-STATE OF ." no state saved yet (F11 saves one)" ENDOF
- STATE-LEGACY OF ." legacy state requires the original SG-1000, SC-3000 or compat configuration" ENDOF
+ STATE-LEGACY OF ." legacy state cannot represent this model, mapper or ROM capacity" ENDOF
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
 : MAPPER-USAGE ( -- )
- ." --mapper sega (default for SMS), codemasters, or codemasters-ram (8 KiB volatile RAM)." CR
+ ." --mapper sega (default for SMS), codemasters, codemasters-ram (8 KiB RAM), or msx (4 x 8 KiB)." CR
  ." Mapper overrides require SMS; Codemasters RAM is kept in .state, not .sav." CR ;
 : USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--mapper NAME] [--pal] FILE" CR
  ." FILE: .sg, .sc, .sms, or a ZIP with one." CR
