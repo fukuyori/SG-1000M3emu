@@ -26,4 +26,6 @@ The Z80 CPU in `emu/z80` comes from ForthSigma (`90aa028`); see [docs/emu/z80](d
 sigma emu/z80/tests/run.fs
 ```
 
+Windows standalone and Inno Setup build scripts: [distribution instructions](docs/DISTRIBUTION.md) (Japanese). Signing uses `-Sign` and `CODESIGN_CERT`.
+
 No games and no BIOS are included. MIT License.

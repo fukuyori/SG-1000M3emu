@@ -1,6 +1,6 @@
 # Shared signing helper. Dot-source from build scripts.
 function Get-CodeSignTool {
-    $tool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    $tool = Get-Command signtool.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($tool) { return $tool.Source }
     $kitsRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     $path = Get-ChildItem -LiteralPath $kitsRoot -Filter signtool.exe -Recurse -File -ErrorAction SilentlyContinue |

@@ -9,7 +9,11 @@
   - 形式7は旧V6表・容量と方式のdomainを固定し、MAPPER-LINKEDを追加する。新複数ゲーム方式と1MiB超ROMへ旧状態を変換しない。ROM上限・ZIP内非圧縮サイズ・CLIの実際のhelp・英日説明も同時に更新する。
 - scripts/build-release.ps1：単体実行ファイル名、収録ファイル、依存物、起動確認。
 - LICENSES/emu2413.txtとscripts/build-release.ps1：YM2413はプレイヤーへ組込み済み。上流の著作権・MIT許諾文を配布先licenses/emu2413.txtへ収録する。
-- 今後作成するInno Setup定義・インストーラー作成スクリプト：表示する版、出力名、-Sign／CODESIGN_CERTによる実行ファイル・インストーラー・アンインストーラーの署名。
+- scripts/build-installer.ps1：必須の-Version、Windows用の数値版、出力名。アプリの版はSigmaや状態保存形式の番号と区別する。
+- installer/sg1000m3.iss：表示する版・数値版、収録ファイル、固定AppId。版の更新だけでAppIdを変更しない。
+  - 配布ファイルを追加・変更するときは、scripts/build-installer.ps1のpayloadとInno定義の12ファイルの許可リストを同時に更新する。ROM・BIOS・セーブ・私的ファイルを含めない。
+- scripts/sign.ps1、scripts/sign-file.ps1、配布用スクリプト：-Sign／CODESIGN_CERTによる実行ファイル・インストーラー・アンインストーラーの署名と検証。
+- docs/DISTRIBUTION.md：作成手順、必要なツール、署名、入出力と上書き方針。
 - docs/HANDOFF.md：実装済み・検証済み・未確認の範囲。
 
 2026-12-18の拡張段階1ではSTATE-VERSIONを1から2へ変更し、旧形式専用の読み込みを残した。英日説明書と互換試験も更新済み。アプリの版番号は未導入で、パッケージ作成、タグ、リリース公開は行っていない。

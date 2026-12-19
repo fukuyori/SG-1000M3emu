@@ -1,5 +1,15 @@
 # 引継ぎ
 
+## 現在の位置（2026-12-19、配布スクリプト整備後）
+
+3319（子3320〜3322）で `scripts/build-installer.ps1`、`installer/sg1000m3.iss`、`scripts/sign-file.ps1` を追加した。既存 `build-release.ps1` と合わせて単体実行ファイル／Inno Setupの入口がそろった。[配布手順と検証範囲](DISTRIBUTION.md)を参照。`-Version` は必須、`-Sign` と `CODESIGN_CERT` でapp／installer／uninstallerを署名する構成。appの版は未定義のままで、Sigmaやstateの番号を代用していない。
+
+mainだけがPATH Sigma0.15.5／ISCC6.7.3を実行し、Git管理ファイルだけの私的コピーからSAVESYSと未署名installerの作成、空白パス、版3組／4組の両形式を確認した。隔離33項目成功、収録12files、追加ダミー／私的files除外、入力SHA-256不変、上書き拒否、junction／release配下出力拒否、失敗時の未公開とcleanupを確認。署名mockはappとuninstallerの引数到達後、実署名なしをInnoが拒否した。実証明書による署名済installer完成・実際のインストール／削除は未検証。証明書は使用していない。
+
+試験成果物とログは `.work/distribution-verify-20261219/` のみ。ユーザーの `dist/`／`build/` は変更せず、ROM・BIOS・タグ・リリース公開も扱っていない。PowerShell候補が複数ある環境で署名commandが壊れる実行エラーは修正し、signtoolの候補も単一にした。
+
+SMS追加方式と75件監査はfa3c47fで完了。次の実装範囲はSGのCastle／台湾Type Aの追加RAMで、現計画では特殊カートリッジを別段階としている。[範囲案](MASTER_SYSTEM_SG_RAM_SCOPE.md)を基に、追加段階へ含めるかレモンへ確認する。実機仕様3190/3246、BIOS実行、一般のGame Gearは未完了として維持する。
+
 ## 現在の位置（2026-12-19、複数ゲーム4方式・75件の監査後）
 
 3310（3311〜3313、3318）で新mapper5/korean-188、6/korean-msx、7/korean-32k、8/hicomと2MiB上限を実装・検証した。[複数ゲーム結果](MASTER_SYSTEM_MULTICART_RESULT.md)、[75件監査](MASTER_SYSTEM_STAGE6_RESULT.md)を参照。既定Sega、旧モデル0〜15、SG/SC48KiB上限を維持し、自動判定は追加していない。形式7はV6固定表の末尾へMAPPER-LINKED1セルを追加、body127524/file127638。旧v1〜v6を新mapperや新容量へ偽装して読むことは拒否する。
