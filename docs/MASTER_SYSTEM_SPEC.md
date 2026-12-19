@@ -59,7 +59,7 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--pal] FILE
 
 $A8は資料にある各有効ビットから導いた設計値であり、全BIOSを実測した値ではない。$3Eはbit2がI/O、3がBIOS、4がRAM、5がカード、6がカートリッジ、7が拡張の無効ビット。複数ROMが同時に有効な場合を優先順位で独自に解決しない。[公式資料のメモリー制御](https://www.smspower.org/Development/SMSOfficialDocs)、[基板調査](https://www.smspower.org/forums/7981-3155237TechnicalLong)
 
-BIOS v1.3は最後の$3E値を$C000へ保存する一方、バンクレジスターを初期化しない。旧説明の「BIOSが残すのはマッパーだけ」は正しくない。SG・SC・マークIIIにはBIOSがない。[BIOSes](https://www.smspower.org/Development/BIOSes)、[BIOS](https://www.smspower.org/Development/BIOS)、[Mappers](https://www.smspower.org/Development/Mappers)
+BIOS v1.3は最後の$3E値を$C000へ保存する（カートリッジでは$AB）。バンクレジスター全体を初期設定する処理はないが、64KiB以上のチェックサム計算では$FFFFを書き換え、復元しない。このため「ページングへ一切書かない」「引渡し値は必ず0,0,1,2」とは扱わない。日本BIOS v2.1はRAM全消去より先にカートリッジを検出し、成功経路のSPは公開命令列から$DFEBと算出できる。SG・SC・マークIIIにはBIOSがない。現合成起動との版別差分は[照合記録](MASTER_SYSTEM_BOOT_RESEARCH.md)、機種全体の概要は[BIOSes](https://www.smspower.org/Development/BIOSes)、[BIOS](https://www.smspower.org/Development/BIOS)、[Mappers](https://www.smspower.org/Development/Mappers)を参照。
 
 マークIIIの$3Eの具体的な有効範囲は、I/O一覧が不完全と明記しているため未確定。海外SMSの制御を丸ごと移植しない。FM検出に用いる$C000のマークIII時の扱いも、検出手順と対象ROMのログから確定する。この残件は`compat`と新設定の分離には依存しないが、`mark3`を実装済みとして公開する前の必須確認とする。
 
