@@ -238,7 +238,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  MODEL-UNAVAILABLE OF ." model unavailable for this machine or TV setting; use --help" ENDOF
  UNKNOWN-MODEL OF ." unknown model name; use --help" ENDOF
  UNKNOWN-MAPPER OF ." unknown mapper name; use --help" ENDOF
- BAD-MAPPER OF ." this mapper requires an SMS-compatible machine" ENDOF
+ BAD-MAPPER OF ." mapper is not valid for this machine or ROM size; use --help" ENDOF
  UNSUPPORTED-VDP-MODE OF ." NTSC 240-line mode is not supported" ENDOF
  UNSUPPORTED-OPEN-BUS OF ." unconnected bus reads are not implemented for this experimental configuration" ENDOF
  UNSUPPORTED-JP-IO-CONTROL OF ." Japanese I/O disable control is not implemented" ENDOF
@@ -251,7 +251,8 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  ." --mapper sega (default for SMS), codemasters, codemasters-ram (8 KiB RAM), or msx (4 x 8 KiB)." CR
  ." Korean multicarts: korean-188 (128 Hap), korean-msx (75/125 in 1), korean-32k (11 Hap)." CR
  ." Hi-Com 3-in-1 cartridges: hicom (32 KiB switching at $FFFF)." CR
- ." Mapper overrides require SMS; Codemasters RAM is kept in .state, not .sav." CR ;
+ ." SG expansion cartridges: sg-castle or sg-taiwan-a (SG only, exactly 32 KiB ROM)." CR
+ ." Other mapper overrides require SMS. Codemasters and SG expansion RAM use .state, not .sav." CR ;
 : USAGE ( -- ) ." Usage: sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--mapper NAME] [--pal] FILE" CR
  ." FILE: .sg, .sc, .sms, or a ZIP with one." CR
  ." The ending chooses the machine: .sg the SG-1000, .sc the SC-3000, .sms the Mark III / Master System." CR

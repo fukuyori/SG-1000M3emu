@@ -8,7 +8,8 @@
 \   it in slot 2 (no header says whether a cartridge has a battery). The file holds just these bytes; one of
 \   another size is not used, and stays as it is.
 \ - The name of game.state (state.fs) is kept for every machine.
-\ - CHOOSE-MAPPER overrides the SMS mapper. Codemasters RAM is volatile: no .sav is read or written.
+\ - CHOOSE-MAPPER overrides the SMS mapper or explicitly selects a 32KiB SG expansion cartridge.
+\   Codemasters and SG expansion RAM are volatile: no .sav is read or written.
 REQUIRE-EXTENSION \ ZIP-OPEN and its words
 BASE @ DECIMAL ALSO EXTENSION ALSO Z80 ALSO SEGA DEFINITIONS
 -4610 CONSTANT NOT-A-GAME   \ not .sg, .sc, .sms or .zip
@@ -63,10 +64,13 @@ CREATE NEXT-STATE 1024 ALLOT VARIABLE NEXT-STATE#
  CHOSEN-KIND @ 0< 0= IF DROP CHOSEN-KIND @ THEN { machine } \ a local named kind would hide KIND
  CHOSEN-MODEL @ 0< 0= IF CHOSEN-MODEL @ MODEL-CHECK machine 2 <> IF MODEL-UNAVAILABLE THROW THEN THEN
  CHOSEN-MODEL @ 12 16 WITHIN PAL? @ AND IF MODEL-UNAVAILABLE THROW THEN
- CHOSEN-MAPPER @ 0< 0= IF CHOSEN-MAPPER @ MAPPER-CHECK machine 2 <> IF BAD-MAPPER THROW THEN THEN
- machine 2 = IF CHOSEN-MAPPER @ 0< IF 1 ELSE CHOSEN-MAPPER @ THEN ELSE 0 THEN { mapper }
+ CHOSEN-MAPPER @ 0< 0= IF CHOSEN-MAPPER @ MAPPER-CHECK
+  CHOSEN-MAPPER @ machine MAPPER-FOR-KIND? 0= IF BAD-MAPPER THROW THEN THEN
+ machine 2 = IF CHOSEN-MAPPER @ 0< IF 1 ELSE CHOSEN-MAPPER @ THEN
+ ELSE CHOSEN-MAPPER @ 9 11 WITHIN IF CHOSEN-MAPPER @ ELSE 0 THEN THEN { mapper }
  DUP 16384 MOD 512 = IF 512 /STRING THEN
  DUP 0= IF NOT-A-GAME THROW THEN DUP machine 2 = IF CART-LIMIT ELSE 49152 THEN > IF TOO-LARGE THROW THEN
+ mapper 9 11 WITHIN IF DUP 32768 <> IF BAD-MAPPER THROW THEN THEN
  LOADED-RAM SAVE-SIZE ERASE 0 NEXT-FILE# ! GAME-A @ GAME-N @ NEXT-STATE S" .state" ENDING> NEXT-STATE# !
  mapper 1 = IF GAME-A @ GAME-N @ NEXT-FILE SAVE-NAME> NEXT-FILE# ! NEXT-FILE NEXT-FILE# @ SAVE-READ THEN
  CART-CLEAR TUCK CART SWAP MOVE CART-SIZE ! machine KIND !

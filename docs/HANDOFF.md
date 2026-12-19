@@ -1,8 +1,14 @@
 # 引継ぎ
 
-## 作業中（2026-12-19、SG追加RAMの追加段階）
+## 現在の位置（2026-12-19、SG追加RAMの実装・検証後）
 
-レモンは「推奨で」によりSGのCastle／台湾版King's Valley向け追加RAMを別段階として承認した。tque3323、調査3324・状態設計3325・試験設計3326。採用仕様は [SG_RAM_COMPAT.md](SG_RAM_COMPAT.md)。手動mapper9/sg-castleと10/sg-taiwan-a、SG専用・32KiB固定、追加8KiBと本体1KiBを別に置く。Castle上位のROMミラーは固定MAMEに合わせる互換方針で、実機decode確定ではない。旧SGを変更しない。形式8／V7固定、実行メイン集約、元ROMを変更しない方針で進める。
+レモンの「推奨で」により、SGのCastle／台湾版King's Valley向け追加RAMを別段階で実装・検証した。tque3323、調査3324〜3326、実装3327〜3330。[結果と再現手順](SG_RAM_RESULT.md)、[採用仕様](SG_RAM_COMPAT.md)を参照。手動mapper9/sg-castleと10/sg-taiwan-a、SG専用・32KiB固定、追加8KiBと本体1KiB。Castle上位のROMミラーは固定MAMEに合わせる互換方針で、実機decode確定ではない。既定SGは変更しない。形式8はbody127524/file127638、V7表・構成を固定し新SGへの旧1〜7を拒否する。
+
+独立2359499項目、loader71ケース1030値/19sav保護、CLI29/4sav保護、状態86（実V7・2MiB・LINKED1含む）が成功。状態復元直後の独立map読出し・書込みを加えて確認した。旧状態198/IO180/bus36/高さ23/mapper28/FM117/MSX110/multicart125、旧6モデル各16本×4frame比較は差異0、既存mapper/CLI/player/coverageも成功。旧バス破損試験の対象を実DATA-BUS位置へ訂正した。
+
+元ZIPで両対象を300/900/1800frame確認し、King'sValleyのタイトル→入力後のゲーム画面、Castleの入力後のゲーム画面を確認。75件のCPU例外0、原本/内容ハッシュ不変。新方式2件を除く73件は旧同条件のPNGと記録実行値が一致。手動プレイ・全ステージ・実機・実音は未確認。私的ソースコピーのSAVESYS単体exe6086664bytesと実help成功。記録は`.work/sg-ram/`、通常dist/build・ROM不変、タグ/リリース/実署名なし。実行はPATHSigma0.15.5のメインだけ、子の昇格要求なし。
+
+今回の承認範囲は完了。実機I/O3190/3246は従来の未確定項目として維持し、今回の互換構成の完了と混同しない。BIOS実行や一般Game Gear・他のSG特殊カートリッジは今回に追加していない。以下は以前の経緯。
 
 ## 現在の位置（2026-12-19、配布スクリプト整備後）
 

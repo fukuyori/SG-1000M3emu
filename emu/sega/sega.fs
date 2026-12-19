@@ -45,9 +45,11 @@ VARIABLE IS-SC VARIABLE IS-SMS \ the machine running
 \ power of 2, then modulo the number of banks. $FFFC bit 3 puts the cartridge RAM in slot 2, bit 2 its second
 \ 16 KiB. At power on $FFFC-$FFFF are 0, 0, 1, 2 (the 315-5235). Not done: $FFFC bit 4 (cartridge RAM at $C000),
 \ bit 7 (writes to the ROM); additional types outside the explicit mapper dispatch below.
-\ The SG-1000 and the SC-3000 see the first 48 KiB of the cartridge at $0000-$BFFF, without a mapper. Chosen here,
+\ The legacy SG-1000 and SC-3000 see the first 48 KiB of the cartridge at $0000-$BFFF, without a mapper. Chosen here,
 \ without a source on which cartridges had RAM where: a cartridge of 32 KiB or less has 16 KiB of RAM at
 \ $8000-$BFFF (the first 16 KiB of CART-RAM, not kept in a file).
+\ Explicit SG mapper9/10 use separate 8 KiB volatile RAM and 1 KiB system RAM.
+\ ROM repeats at 32 KiB outside the RAM window: the software compatibility policy in docs/SG_RAM_COMPAT.md.
 2097152 CONSTANT CART-LIMIT
 CREATE CART CART-LIMIT ALLOT \ the cartridge; $FF where it has nothing
 VARIABLE CART-SIZE \ in bytes, from 16 KiB up
@@ -89,12 +91,17 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
 : MAP-HICOM-SLOTS ( -- )
  4 0 DO MAPPER C@ 2 LSHIFT I + BANK8# 13 LSHIFT CART + I 32 * 32 MAP-ROM LOOP
  CART 128 64 MAP-ROM ;
+: SG-RAM-MAPPER? ( -- flag ) MAPPER-KIND @ 9 11 WITHIN ;
+: MAP-SG-RAM-SLOTS ( -- )
+ CART 0 128 MAP-ROM CART 128 64 MAP-ROM
+ CART-RAM MAPPER-KIND @ 9 = IF 128 ELSE 32 THEN 32 MAP-RAM ;
 : CART-CONNECTED? ( -- flag ) CONTROLLED-MEMORY? 0= MEMORY-CONTROL @ 64 AND 0= OR ;
 : WRAM-CONNECTED? ( -- flag ) CONTROLLED-MEMORY? 0= MEMORY-CONTROL @ 16 AND 0= OR ;
 : MAP-SLOTS ( -- ) CART-CONNECTED? 0= IF 0 192 MAP-IO EXIT THEN
  MAPPER-KIND @ CASE 1 OF MAP-SEGA-SLOTS ENDOF 2 OF MAP-CM-SLOTS ENDOF
   3 OF MAP-CM-SLOTS ENDOF 4 OF MAP-MSX-SLOTS ENDOF 5 OF MAP-K188-SLOTS ENDOF
-  6 OF MAP-KMSX-SLOTS ENDOF 7 OF MAP-K32-SLOTS ENDOF 8 OF MAP-HICOM-SLOTS ENDOF BAD-MAPPER THROW ENDCASE ;
+  6 OF MAP-KMSX-SLOTS ENDOF 7 OF MAP-K32-SLOTS ENDOF 8 OF MAP-HICOM-SLOTS ENDOF
+  9 OF MAP-SG-RAM-SLOTS ENDOF 10 OF MAP-SG-RAM-SLOTS ENDOF BAD-MAPPER THROW ENDCASE ;
 : MEMORY-REMAP ( -- ) \ rebuild connectivity from saved latches without changing machine provenance
  CONTROLLED-MEMORY? 0= IF MAP-SLOTS EXIT THEN CART-RAM-USED @ >R
  WRAM-CONNECTED? IF 64 0 DO WRAM I 32 MOD 256 * + $C0 I + 1 MAP-RAM LOOP
@@ -119,7 +126,7 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
   6 OF DUP $FC00 AND 0= IF 8 RSHIFT DUP 2 = IF 1 MAPPER-LINKED ! THEN
     MAPPER + C! MAP-SLOTS ELSE 2DROP THEN ENDOF
   7 OF $2000 = IF MAPPER C! MAP-SLOTS ELSE DROP THEN ENDOF
-  8 OF 2DROP ENDOF
+  8 OF 2DROP ENDOF 9 OF 2DROP ENDOF 10 OF 2DROP ENDOF
   BAD-MAPPER THROW ENDCASE ;
 : SEGA-WRITE ( byte address -- )
  DUP $C000 < IF
@@ -140,6 +147,7 @@ CREATE BANKS 3 CELLS ALLOT \ of slots 0-2
  MAPPER-KIND @ 5 9 WITHIN IF MAPPER 4 ERASE BANKS 3 CELLS ERASE
   MAPPER-KIND @ 5 = IF $7F MAPPER C! THEN
   MAPPER-KIND @ 6 = IF 4 MAPPER C! 2 MAPPER 1+ C! 5 MAPPER 2 + C! 3 MAPPER 3 + C! THEN THEN
+ SG-RAM-MAPPER? IF MAPPER 4 ERASE BANKS 3 CELLS ERASE MAP-SG-RAM-SLOTS EXIT THEN
  IS-SMS @ IF WRAM $1F00 + 255 1 MAP-ROM MAP-SLOTS EXIT THEN CART-SIZE @ 32768 > 0= IF CART-RAM 128 64 MAP-RAM THEN ;
 
 INCLUDE emu/sega/fm-audio.fs
@@ -187,7 +195,7 @@ VARIABLE PAL? \ -1: a PAL machine, 313 lines of 228 T-states at 3546893 Hz (50 p
 : MACHINE-START ( -- ) \ power on with the cartridge in CART
  MODEL-ID @ 12 16 WITHIN PAL? @ AND IF MODEL-UNAVAILABLE THROW THEN
  PROFILES-APPLY TV-TIMES IO-KIND @ 1 = IS-SC ! IO-KIND @ 2 >= IS-SMS ! VDP-KIND @ 0<> SMS-VDP ! 0 MEMORY-CONTROL ! MEMORY-MAP PORTS-RESET ['] SEGA-IN PORT-IN-XT ! ['] SEGA-OUT PORT-OUT-XT !
- MAPPER-KIND @ 3 = IF CART-RAM 8192 ERASE THEN \ reproducible power-on contents of volatile CM RAM; not an asserted physical value
+ MAPPER-KIND @ 3 = SG-RAM-MAPPER? OR IF CART-RAM 8192 ERASE THEN \ reproducible volatile CM/explicit SG RAM contents, not a physical power-on value
  WRAM 8192 ERASE 0 CART-RAM-USED ! KEYS-UP 0 RESET-BUTTON ! $FF IO-CONTROL ! 0 MEMORY-CONTROL ! 0 H-LATCH ! LC-POWER IS-SMS @ 0= PSG-POWER 0 PORT-C ! 0 PORT-A-OUT ! 0 PORT-B-OUT ! $9B PPI-MODE ! POWER-ON 255 BUS-BYTE ! VDP-POWER 0 FRAMES !
  IS-SMS @ IF $DFF0 R.SP ! THEN \ game-start stack, following the existing BIOS v1.3 convention
  CONTROLLED-MEMORY? IF $A8 MEMORY-CONTROL ! $A8 WRAM C! MEMORY-REMAP THEN

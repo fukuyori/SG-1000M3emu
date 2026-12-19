@@ -1,4 +1,4 @@
-"""Korean multicart v7 state and frozen-v6 migration; generated data only.
+"""Current Korean multicart state and frozen-v6 migration; generated data only.
 
 PowerShell: python emu/sega/tests/test_multicart_state.py --baseline DIR
 DIR is the main agent's private historical 35f644d v6 source checkout.
@@ -73,7 +73,7 @@ VARIABLE PCM-HASH
                     prepare = setup + select + mapping(tags) + '99 BANKS ! 100 BANKS CELL+ ! 101 BANKS 2 CELLS + ! 7 GO STATE-SAVE\n'
                     pcm = run(prepare + '8 GO DUMP TRACE SAVE-STORE')
                     expected = dump.read_bytes()
-                    assert struct.unpack_from('<Q', state.read_bytes(), 10)[0] == 7
+                    assert struct.unpack_from('<Q', state.read_bytes(), 10)[0] == 8
                     for lead in ('', '3 GO '):
                         assert run(setup + lead + 'STATE-LOAD\n' + mapping(tags) + '8 GO DUMP TRACE SAVE-STORE') == pcm
                         assert dump.read_bytes() == expected, (model, pal, mapper, 'continuation')

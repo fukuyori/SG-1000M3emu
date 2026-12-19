@@ -18,6 +18,8 @@ Korean multicarts use separate options: `korean-188` for the tested 128 Hap, `ko
 
 Keys and the rest: [docs/emu/sega](docs/emu/sega/README.md).
 
+SG expansion cartridges are explicit: `--mapper sg-castle` for The Castle (Japan), or `--mapper sg-taiwan-a` for King's Valley (Taiwan). Both require an SG configuration and a 32 KiB ROM; the default SG layout stays unchanged. See the [adopted RAM compatibility policy](docs/SG_RAM_COMPAT.md), including the unverified physical decode of Castle's upper region.
+
 Compatibility extensions: [plan](docs/MASTER_SYSTEM_PLAN.md) and [experimental VDP validation](docs/MASTER_SYSTEM_STAGE3.md) (Japanese). Existing command-line configurations remain unchanged; new real-machine presets are still reserved.
 
 The Z80 CPU in `emu/z80` comes from ForthSigma (`90aa028`); see [docs/emu/z80](docs/emu/z80/README.md). Run from the repository root:

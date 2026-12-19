@@ -73,7 +73,7 @@ VARIABLE PCM-HASH
                 pcm = run(prepare + '8 GO MAP-CHECK DUMP TRACE SAVE-STORE')
                 expected = dump.read_bytes()
                 payload = state.read_bytes()
-                assert struct.unpack_from('<Q', payload, 10)[0] == 7
+                assert struct.unpack_from('<Q', payload, 10)[0] == 8
                 assert struct.unpack_from('<Q', payload, 10 + 10 * 8)[0] == 4
                 for lead in ('', '3 GO 1 0 WRITE 2 1 WRITE 3 2 WRITE 4 3 WRITE '):
                     assert run(setup + lead + 'STATE-LOAD MAP-CHECK 8 GO DUMP TRACE SAVE-STORE') == pcm
