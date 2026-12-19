@@ -24,6 +24,7 @@ I/O一覧は$00..$3Fの読出しをSMS1=open bus、SMS2=$FFとする。しかし
 
 ## Mark IIIと未解決事項
 
+- 3336の追加調査でEnriのMark III本文・I/O図はDD7/6を1、Esraelの171-5304図は0とする相違を確認。どちらもmux入力配線を根拠にする。基板差・誤記は未確定。現IO7のDD7/6=0はEsrael図を選んだ互換方針として維持する。[両図の照合と判別条件](MASTER_SYSTEM_MARK3_CONTROL_RESEARCH.md#dd76の新しい資料相違)を参照。
 - TH端子がGNDであることと、CPUから読んだ$DDの未使用ビットが0になることは別の事実。前者だけから後者を決めない。Peripheral Ports自身がMark III非適用と明記する。
 - Mark IIIはカートリッジのVCCブリッジでカードを無効にする。SMSのソフトウェアによるslot enableを丸ごと移植しない。[Port $3E](https://www.smspower.org/Development/Port3E)
 - 回路図作者Esraelは2016-01-17に実基板の配線から作図し、完全性は保証しないと記す。基盤実装時は添付画像を確認できなかったが、後続の3246で取得して配線を目視照合した。図から確認できた範囲は下記に分ける。[回路図と調査経緯](https://www.smspower.org/forums/15878-SG1000IISEGAMARKIIIAndJAPSMSSchematic)
