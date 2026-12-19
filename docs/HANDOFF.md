@@ -1,5 +1,9 @@
 # 引継ぎ
 
+## 作業中（2026-12-19、SG追加RAMの追加段階）
+
+レモンは「推奨で」によりSGのCastle／台湾版King's Valley向け追加RAMを別段階として承認した。tque3323、調査3324・状態設計3325・試験設計3326。採用仕様は [SG_RAM_COMPAT.md](SG_RAM_COMPAT.md)。手動mapper9/sg-castleと10/sg-taiwan-a、SG専用・32KiB固定、追加8KiBと本体1KiBを別に置く。Castle上位のROMミラーは固定MAMEに合わせる互換方針で、実機decode確定ではない。旧SGを変更しない。形式8／V7固定、実行メイン集約、元ROMを変更しない方針で進める。
+
 ## 現在の位置（2026-12-19、配布スクリプト整備後）
 
 3319（子3320〜3322）で `scripts/build-installer.ps1`、`installer/sg1000m3.iss`、`scripts/sign-file.ps1` を追加した。既存 `build-release.ps1` と合わせて単体実行ファイル／Inno Setupの入口がそろった。[配布手順と検証範囲](DISTRIBUTION.md)を参照。`-Version` は必須、`-Sign` と `CODESIGN_CERT` でapp／installer／uninstallerを署名する構成。appの版は未定義のままで、Sigmaやstateの番号を代用していない。
