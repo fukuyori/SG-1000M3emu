@@ -172,6 +172,8 @@ The public CLI still accepts only `--model compat`. Internal model 4 selects the
 
 For library tests, load an SMS cartridge, then set `4 MODEL-ID !` or `5 MODEL-ID !` before `MACHINE-START`. Registers choose the display mode. `FRAME` samples the requested height before running its CPU; a height change during that frame takes effect on the next call. This is an approximation, not a claim about the hardware's latch timing. Other register updates retain their existing timing. NTSC 240 lines throw `UNSUPPORTED-VDP-MODE` (-4624). The window, PPM writers and comparison protocol use the effective height. See the [stage-3 results](../../MASTER_SYSTEM_STAGE3.md) for validation and limitations.
 
+Internal control experiments 6/7/8 add export-early/export-late/Japanese I/O with boot policy 2. Existing 0/4/5 and the v3 state body remain compatible. These experiments support cartridge/base-RAM connection controls and the documented controller differences; they do not enable any public real-machine preset. Unconnected bus reads throw -4625, and unsupported Japanese I/O-disable settings throw -4626 before changing the control latch. Their synthetic boot uses $A8 at port $3E and RAM $C000. See [stage 4](../../MASTER_SYSTEM_STAGE4.md) for tests and unresolved hardware behaviour.
+
 ### The SC-3000 keyboard
 
 From Charles MacDonald's "Sega SC-3000H hardware notes" (section 5). Each key of the PC is read where it is, so the keys of the SC-3000 are where they are on a Japanese keyboard; on a US keyboard the signs are on the keys in the same places. In a terminal, which gives only characters, the letters, digits, signs, Enter, Backspace, Home, Insert, Delete, End and the arrows count.
