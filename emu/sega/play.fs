@@ -30,7 +30,38 @@ TMS-RGB 16 CELLS + 240 CELLS ERASE
 CREATE SMS-RGB 256 CELLS ALLOT SMS-RGB 256 CELLS ERASE
 :NONAME 64 0 DO I 3 AND 85 * 16 LSHIFT I 2 RSHIFT 3 AND 85 * 8 LSHIFT OR I 4 RSHIFT 3 AND 85 * OR SMS-RGB I CELLS + ! LOOP ;
  EXECUTE
-: DRAW-PICTURE ( -- ) PIXELS 256 DISPLAY-LINES @ IS-SMS @ IF SMS-RGB ELSE TMS-RGB THEN 0 0 -1 GFX-INDEXED ;
+
+\ ---- A line on the picture for 2 seconds: the slot of the state, and what was done with it. It is drawn on a copy,
+\ so PIXELS stays what the machine made. Letters of 5 x 7 dots, each dot 2 x 2; only the ones used.
+: G, ( char row0 row1 row2 row3 row4 row5 row6 -- ) HERE 8 ALLOT 8 0 DO TUCK 7 I - + C! LOOP DROP ;
+CREATE FONT
+CHAR 0 $0E $11 $13 $15 $19 $11 $0E G, CHAR 1 $04 $0C $04 $04 $04 $04 $0E G, CHAR 2 $0E $11 $01 $02 $04 $08 $1F G,
+CHAR 3 $1E $01 $01 $0E $01 $01 $1E G, CHAR 4 $02 $06 $0A $12 $1F $02 $02 G, CHAR 5 $1F $10 $1E $01 $01 $11 $0E G,
+CHAR 6 $06 $08 $10 $1E $11 $11 $0E G, CHAR 7 $1F $01 $02 $04 $08 $08 $08 G, CHAR 8 $0E $11 $11 $0E $11 $11 $0E G,
+CHAR 9 $0E $11 $11 $0F $01 $02 $0C G, CHAR A $0E $11 $11 $1F $11 $11 $11 G, CHAR D $1E $11 $11 $11 $11 $11 $1E G,
+CHAR E $1F $10 $10 $1E $10 $10 $1F G, CHAR L $10 $10 $10 $10 $10 $10 $1F G, CHAR O $0E $11 $11 $11 $11 $11 $0E G,
+CHAR R $1E $11 $11 $1E $14 $12 $11 G, CHAR S $0F $10 $10 $0E $01 $01 $1E G, CHAR T $1F $04 $04 $04 $04 $04 $04 G,
+CHAR V $11 $11 $11 $11 $11 $0A $04 G, 0 C,
+: GLYPH ( char -- address | 0 ) FONT BEGIN DUP C@ WHILE 2DUP C@ = IF NIP 1+ EXIT THEN 8 + REPEAT 2DROP 0 ;
+2000000 CONSTANT OSD-US 12 CONSTANT OSD-X 8 CONSTANT OSD-Y
+CREATE OSD-PIXELS MAX-PICTURE-BYTES ALLOT
+CREATE OSD-TEXT 64 ALLOT VARIABLE OSD-TEXT# 0 OSD-TEXT# ! VARIABLE OSD-UNTIL
+CREATE TOLD 64 ALLOT
+: +SLOT ( c-addr u -- c-addr' u' ) \ a space and the slot after it, in TOLD
+ TUCK TOLD SWAP MOVE BL OVER TOLD + C! STATE-SLOT @ [CHAR] 0 + OVER TOLD + 1+ C! TOLD SWAP 2 + ;
+: OSD! ( c-addr u -- ) +SLOT DUP OSD-TEXT# ! OSD-TEXT SWAP MOVE HOST-NOW OSD-US + OSD-UNTIL ! ;
+: OSD? ( -- flag ) OSD-TEXT# @ 0<> OSD-UNTIL @ HOST-NOW - 0 OSD-US 1+ WITHIN AND ; \ a clock set back ends it
+: OSD-GLYPH { glyph x y ink -- }
+ 7 0 DO 5 0 DO glyph J + C@ 16 I RSHIFT AND IF
+   y J 2* + 256 * x I 2* + + OSD-PIXELS + ink OVER C! ink OVER 1+ C! ink OVER 256 + C! ink SWAP 257 + C! THEN
+ LOOP LOOP ;
+: OSD-DRAW { | ink paper -- } \ white on black: colours 63 and 0 of the Mark III, 15 and 1 of the TMS9918A
+ IS-SMS @ IF 63 TO ink 0 TO paper ELSE 15 TO ink 1 TO paper THEN
+ 18 0 DO OSD-Y I + 256 * OSD-X + OSD-PIXELS + OSD-TEXT# @ 12 * 4 + paper FILL LOOP
+ OSD-TEXT# @ 0 ?DO OSD-TEXT I + C@ GLYPH ?DUP IF OSD-X 3 + I 12 * + OSD-Y 2 + ink OSD-GLYPH THEN LOOP ;
+: SHOWN-PIXELS ( -- address ) \ the picture to show: PIXELS, or its copy with the line
+ OSD? IF PIXELS OSD-PIXELS PICTURE-BYTES MOVE OSD-DRAW OSD-PIXELS ELSE PIXELS THEN ;
+: DRAW-PICTURE ( -- ) SHOWN-PIXELS 256 DISPLAY-LINES @ IS-SMS @ IF SMS-RGB ELSE TMS-RGB THEN 0 0 -1 GFX-INDEXED ;
 
 \ ---- The real host
 VARIABLE HOST-HEIGHT
@@ -70,7 +101,8 @@ HOST-REAL
 27 CONSTANT QUIT-KEY K-F2 CONSTANT STOP-KEY K-F5 CONSTANT POWER-KEY
 K-F3 CONSTANT PAUSE-KEY 13 CONSTANT ENTER-KEY \ the pause button: F3, and Enter but on the SC-3000
 K-F4 CONSTANT RESET-KEY \ the reset button of the Master System, while held
-K-F11 CONSTANT STATE-SAVE-KEY K-F12 CONSTANT STATE-LOAD-KEY \ the whole machine to game.state and back (state.fs)
+K-F9 CONSTANT STATE-SAVE-KEY K-F12 CONSTANT STATE-LOAD-KEY \ the whole machine to the state file of the slot and back (state.fs)
+K-F10 CONSTANT SLOT-UP-KEY K-F11 CONSTANT SLOT-DOWN-KEY \ the slot 0-9, around: after 9 comes 0
 : HELD? ( key -- flag ) \ a letter counts with and without Shift
  DUP 0= IF EXIT THEN DUP HOST-HELD? IF DROP TRUE EXIT THEN
  DUP 32 OR [CHAR] a [CHAR] z 1+ WITHIN OVER 128 < AND IF 32 XOR HOST-HELD? ELSE DROP FALSE THEN ;
@@ -191,12 +223,15 @@ VARIABLE PICTURES-RUN VARIABLE PICTURES-SHOWN VARIABLE TIMES-LATE VARIABLE CLOCK
 VARIABLE SAVE-ERROR \ of the last try while the game ran, or 0; the try at the end throws
 : SAVE-SOMETIMES ( -- ) PICTURES-RUN @ SAVE-EVERY MOD 0= IF ['] SAVE-STORE CATCH SAVE-ERROR ! THEN ;
 
-\ ---- The state of the machine: F11 and F12. An error is told, and the game goes on as it was.
+\ ---- The state of the machine: F9 saves and F12 loads the slot, F10 and F11 choose it. Each is told in the terminal
+\ and on the picture. An error is told, and the game goes on as it was.
 VARIABLE STATE-ERROR \ of the last try, or 0
 DEFER ERROR-TELL ( n -- ) \ the command line below
-: STATE-TELL ( error c-addr u -- ) ROT DUP STATE-ERROR ! ?DUP IF NIP NIP ERROR-TELL ELSE HOST-TELL THEN ;
-: STATE-STORE ( -- ) ['] STATE-SAVE CATCH S" state saved" STATE-TELL ;
-: STATE-BACK ( -- ) ['] STATE-LOAD CATCH S" state loaded" STATE-TELL ;
+: STATE-TELL { error a n b k -- } \ a n for the terminal, b k for the picture; the slot comes after both
+ error STATE-ERROR ! error IF S" ERROR" OSD! error ERROR-TELL ELSE b k OSD! a n +SLOT HOST-TELL THEN ;
+: STATE-STORE ( -- ) ['] STATE-SAVE CATCH S" state saved, slot" S" SAVED" STATE-TELL ;
+: STATE-BACK ( -- ) ['] STATE-LOAD CATCH S" state loaded, slot" S" LOADED" STATE-TELL ;
+: SLOT-STEP ( n -- ) STATE-SLOT @ + 10 + 10 MOD STATE-SLOT ! S" SLOT" OSD! S" slot" +SLOT HOST-TELL ;
 
 \ ---- The loop
 : KEYS-READ ( -- start? ) KEYS-UP HOST-FOCUS? IF IS-SC @ IF SC-KEYS THEN THEN PADS-READ ;
@@ -205,6 +240,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
   DUP QUIT-KEY = IF TRUE QUITTING ! THEN DUP POWER-KEY = IF TRUE TO powering THEN
   DUP STOP-KEY = IF TRUE TO stopping THEN DUP PAUSE-KEY = IF TRUE TO pausing THEN
   DUP STATE-SAVE-KEY = IF TRUE TO storing THEN DUP STATE-LOAD-KEY = IF TRUE TO restoring THEN
+  DUP SLOT-UP-KEY = IF 1 SLOT-STEP THEN DUP SLOT-DOWN-KEY = IF -1 SLOT-STEP THEN
   ENTER-KEY = IS-SC @ 0= AND IF TRUE TO pausing THEN
  REPEAT DROP
  HOST-CLOSES CLOSES-BEFORE @ <> IF TRUE QUITTING ! THEN
@@ -222,7 +258,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
 : PLAY-RUN ( -- ) \ until Esc or the close button; the machine keeps its state
  SCALE @ 1 9 WITHIN 0= IF BAD-SETTING THROW THEN
  FALSE QUITTING ! FALSE STOPPED ! 0 SKIPPED ! 0 PICTURES-RUN ! 0 PICTURES-SHOWN ! 0 TIMES-LATE ! 0 CLOCK-JUMPS !
- 0 SAVE-ERROR ! FALSE START-DOWN ! AXES-SEEN 4 ERASE
+ 0 SAVE-ERROR ! FALSE START-DOWN ! AXES-SEEN 4 ERASE 0 STATE-SLOT ! 0 OSD-TEXT# !
  ['] GAME-LOOP CATCH ['] SAVE-STORE AFTER ['] SOUND-STOP AFTER ['] HOST-CLOSE AFTER KEYS-UP 0 RESET-BUTTON ! THROW ;
 : SEGA-PLAY ( c-addr u -- ) LOAD-GAME MACHINE-START PLAY-RUN ;
 
@@ -244,7 +280,7 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  UNSUPPORTED-JP-IO-CONTROL OF ." Japanese I/O disable control is not implemented" ENDOF
  BAD-STATE OF ." the state file (.state beside the game) is not one of this version" ENDOF
  STATE-OTHER OF ." the state file is of another game, machine, or of NTSC / PAL" ENDOF
- NO-STATE OF ." no state saved yet (F11 saves one)" ENDOF
+ NO-STATE OF ." no state saved in this slot yet (F9 saves one)" ENDOF
  STATE-LEGACY OF ." legacy state cannot represent this model, mapper or ROM capacity" ENDOF
  DUP -1024 -511 WITHIN IF ." cannot read or write a file, " THEN DUP ." error " . ENDCASE ;
 : MAPPER-USAGE ( -- )
@@ -264,8 +300,10 @@ DEFER ERROR-TELL ( n -- ) \ the command line below
  MAPPER-USAGE
  ." Pad 1: arrows, Z = button 1, X = button 2, and the first gamepad; pad 2: the second gamepad." CR
  ." Enter or F3 = pause button (on the SC-3000 only F3: the RESET key), F4 = reset button of the Master System," CR
- ." F2 = stop, F5 = power on again, F11 = save the state, F12 = load it again, Esc = quit." CR
- ." SC-3000: the keyboard as on a Japanese keyboard. The state goes to a .state file beside the game." CR ;
+ ." F2 = stop, F5 = power on again, F9 = save the state, F12 = load it again, Esc = quit." CR
+ ." F10 = next slot of the state, F11 = slot before; 10 slots, 0 at the start." CR
+ ." SC-3000: the keyboard as on a Japanese keyboard." CR
+ ." The state goes beside the game: slot 0 to .state, slots 1-9 to .state1 - .state9." CR ;
 : ONCE ( flag -- ) IF BAD-SETTING THROW THEN ; \ an option given twice
 : OPTION? ( c-addr u -- flag ) \ an option, taken; each kind of option at most once
  2DUP S" --pal" COMPARE 0= IF 2DROP PAL? @ ONCE TRUE PAL? ! TRUE EXIT THEN

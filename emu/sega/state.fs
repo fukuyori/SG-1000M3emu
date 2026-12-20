@@ -22,6 +22,7 @@
 \   - not used by this machine: RAM (bus.fs: every page is mapped elsewhere);
 \   - the cartridge and its files: CART CART-SIZE (checked, not kept), SAVED-RAM LOADED-RAM SAVE-FILE SAVE-FILE#
 \     NEXT-FILE NEXT-FILE# NEW-FILE GAME-A GAME-N RAM-LOADED STATE-FILE STATE-FILE# NEXT-STATE NEXT-STATE# ZIP-KIND CHOSEN-KIND CHOSEN-MODEL;
+\   - the slot of the player, not of the machine: STATE-SLOT STATE-NOW (slot 0 is game.state, slots 1-9 game.state1 - game.state9);
 \   - made again within each line or each picture before use: ON-LINE ON-LINE# SEEN BG FRONT ON8 ON8# BORDER?
 \     UNSHOWN? IO-CYCLE, SAMPLES SAMPLE# (0 at the start of a picture);
 \   - tables that never change, and what the Z80 uses while it makes them: EXPAND EXPAND-R LEVELS LEGACY SZ-FLAGS
@@ -33,7 +34,7 @@
 BASE @ DECIMAL ALSO EXTENSION ALSO Z80 ALSO YM2413 ALSO SEGA DEFINITIONS
 -4615 CONSTANT BAD-STATE  \ not a state file of this version
 -4616 CONSTANT STATE-OTHER \ a state of another game or machine
--4617 CONSTANT NO-STATE    \ no game.state yet, or no name for it
+-4617 CONSTANT NO-STATE    \ no state file of the slot yet, or no name for it
 -4619 CONSTANT STATE-LEGACY \ an older format cannot identify this hardware configuration
 8 CONSTANT STATE-VERSION
 
@@ -286,7 +287,11 @@ VARIABLE STATE-READ-SIZE VARIABLE STATE-READ-VERSION
 VARIABLE STATE-MEMORY 0 STATE-MEMORY !
 : STATE-AREA ( -- address ) STATE-MEMORY @ ?DUP 0= IF STATE-SIZE V1-STATE-SIZE MAX V2-STATE-SIZE MAX V3-STATE-SIZE MAX V4-STATE-SIZE MAX V5-STATE-SIZE MAX V6-STATE-SIZE MAX V7-STATE-SIZE MAX ALLOCATE THROW DUP STATE-MEMORY ! THEN ;
 CREATE STATE-NEW 1024 ALLOT
-: STATE-NAME ( -- c-addr u ) STATE-FILE# @ 0= IF NO-STATE THROW THEN STATE-FILE STATE-FILE# @ ;
+VARIABLE STATE-SLOT 0 STATE-SLOT ! \ 0: game.state; 1-9: game.state1 - game.state9
+CREATE STATE-NOW 1024 ALLOT \ the name of the file of the slot
+: STATE-NAME ( -- c-addr u )
+ STATE-FILE# @ 0= IF NO-STATE THROW THEN STATE-FILE STATE-NOW STATE-FILE# @ MOVE STATE-FILE# @
+ STATE-SLOT @ ?DUP IF [CHAR] 0 + OVER STATE-NOW + C! 1+ THEN STATE-NOW SWAP ;
 : STATE-NEW-NAME ( -- c-addr u ) STATE-NAME { a n } a STATE-NEW n MOVE S" .new" STATE-NEW n + SWAP MOVE STATE-NEW n 4 + ;
 
 : STATE-SAVE ( -- ) \ to game.state: first game.state.new, then its name

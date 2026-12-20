@@ -240,7 +240,7 @@ CREATE SEEN-KEYS 112 ALLOT
  D-OPEN @ FALSE S" sound closed after an error" CHECK
  SCALE @ 0 SCALE ! ['] PLAY-RUN CATCH BAD-SETTING S" scale 0" CHECK 9 SCALE ! ['] PLAY-RUN CATCH BAD-SETTING S" scale 9" CHECK SCALE ! ;
 
-\ ---- The state of the machine: F11 and F12
+\ ---- The state of the machine: F9 and F12, and the slots: F10 and F11
 VARIABLE T-TOLD VARIABLE T-TOLD-ERROR
 : S-TELL ( c-addr u -- ) 2DROP 1 T-TOLD +! ; : S-ERROR-TELL ( n -- ) T-TOLD-ERROR ! 1 T-TOLD +! ;
 ' S-TELL IS HOST-TELL ' S-ERROR-TELL IS ERROR-TELL
@@ -251,9 +251,9 @@ VARIABLE T-TOLD VARIABLE T-TOLD-ERROR
  100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH 0 S" F12 without a state" CHECK
  STATE-ERROR @ NO-STATE S" F12 without a state: why" CHECK T-TOLD-ERROR @ NO-STATE S" F12 without a state: told" CHECK
  PICTURES-RUN @ 100 S" F12 without a state: it goes on" CHECK
- 100 SCRIPT STATE-SAVE-KEY 20 EVENT ENTER-KEY 40 EVENT STATE-LOAD-KEY 60 EVENT S" sega-test.sms" PLAY-WITH 0 S" F11 and F12" CHECK
- STATE-ERROR @ 0 S" F11 and F12: no error" CHECK T-TOLD @ 2 S" F11 and F12: both told" CHECK
- NMIS 0 S" F12: the pause after F11 is undone" CHECK FRAMES @ 60 S" F12: the pictures after F11 are undone" CHECK
+ 100 SCRIPT STATE-SAVE-KEY 20 EVENT ENTER-KEY 40 EVENT STATE-LOAD-KEY 60 EVENT S" sega-test.sms" PLAY-WITH 0 S" F9 and F12" CHECK
+ STATE-ERROR @ 0 S" F9 and F12: no error" CHECK T-TOLD @ 2 S" F9 and F12: both told" CHECK
+ NMIS 0 S" F12: the pause after F9 is undone" CHECK FRAMES @ 60 S" F12: the pictures after F9 are undone" CHECK
  MARKED $42 S" F12: the game is there" CHECK PICTURES-RUN @ 100 S" F12: the run goes on" CHECK
  S" sega-test.state" R/O BIN OPEN-FILE 0 S" game.state written" CHECK DUP FILE-SIZE THROW D>S STATE-SIZE S" its size" CHECK
  CLOSE-FILE THROW S" sega-test.state.new" FILE? FALSE S" no .new left" CHECK
@@ -280,6 +280,43 @@ VARIABLE T-TOLD VARIABLE T-TOLD-ERROR
  PAD C@ 0 S" game.sav takes the RAM of the state" CHECK
  S" sega-test.state" DELETE-FILE THROW S" sega-test.sav" DELETE-FILE DROP
  S" sega-test.sms" DELETE-FILE THROW S" sega-test.sg" DELETE-FILE THROW ;
+: SAME-PICTURE? ( -- flag ) SHOWN-PIXELS PIXELS = ;
+: BOX-WIDTH ( -- n ) OSD-TEXT# @ 12 * 4 + ;
+: BOX-DOTS ( colour -- n ) \ how many dots of the box of the line have that colour, in the picture shown
+ 0 18 0 DO BOX-WIDTH 0 DO SHOWN-PIXELS OSD-Y J + 256 * + OSD-X + I + C@ 2 PICK = IF 1+ THEN LOOP LOOP NIP ;
+: PIXELS-SUM ( -- n ) 0 PICTURE-BYTES 0 DO 31 * PIXELS I + C@ + LOOP ;
+: TEST-SLOTS ( -- )
+ S" sega-test.sms" 32768 FILE! S" sega-test.state" DELETE-FILE DROP S" sega-test.state1" DELETE-FILE DROP
+ S" sega-test.state9" DELETE-FILE DROP
+ 100 SCRIPT SLOT-UP-KEY 10 EVENT STATE-SAVE-KEY 20 EVENT S" sega-test.sms" PLAY-WITH 0 S" F10 and F9" CHECK
+ STATE-SLOT @ 1 S" F10: slot 1" CHECK STATE-ERROR @ 0 S" F9 in slot 1: no error" CHECK T-TOLD @ 2 S" F10 and F9: both told" CHECK
+ S" sega-test.state1" FILE? TRUE S" slot 1: game.state1 written" CHECK S" sega-test.state" FILE? FALSE S" slot 1: no game.state" CHECK
+ S" sega-test.state1.new" FILE? FALSE S" slot 1: no .new left" CHECK
+ 100 SCRIPT STATE-LOAD-KEY 10 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-SLOT @ 0 S" a new run: slot 0" CHECK
+ STATE-ERROR @ NO-STATE S" F12 in slot 0: no state there" CHECK
+ 100 SCRIPT SLOT-UP-KEY 10 EVENT ENTER-KEY 30 EVENT STATE-LOAD-KEY 50 EVENT S" sega-test.sms" PLAY-WITH DROP
+ STATE-ERROR @ 0 S" F12 in slot 1" CHECK NMIS 0 S" F12 in slot 1: the pause is undone" CHECK
+ 100 SCRIPT SLOT-DOWN-KEY 10 EVENT STATE-SAVE-KEY 20 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-SLOT @ 9 S" F11 at slot 0: slot 9" CHECK
+ S" sega-test.state9" FILE? TRUE S" slot 9: game.state9 written" CHECK
+ 100 SCRIPT SLOT-DOWN-KEY 10 EVENT SLOT-UP-KEY 20 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-SLOT @ 0 S" F10 at slot 9: slot 0" CHECK
+ 100 SCRIPT 4 0 DO SLOT-UP-KEY 10 I + EVENT LOOP SLOT-DOWN-KEY 20 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-SLOT @ 3 S" four up, one down" CHECK
+ 100 SCRIPT STOP-KEY 10 EVENT SLOT-UP-KEY 20 EVENT STOP-KEY 30 EVENT S" sega-test.sms" PLAY-WITH DROP STATE-SLOT @ 1 S" F10 while stopped" CHECK
+ \ the line on the picture: 2 seconds, on a copy
+ 100 SCRIPT SLOT-UP-KEY 90 EVENT S" sega-test.sms" PLAY-WITH DROP SAME-PICTURE? FALSE S" F10: a line on the picture" CHECK
+ 0 BOX-DOTS 63 BOX-DOTS + 18 BOX-WIDTH * S" the box is black and white" CHECK 63 BOX-DOTS 0> TRUE S" letters in the box" CHECK
+ PIXELS-SUM SHOWN-PIXELS DROP PIXELS-SUM S" PIXELS stay as the machine made them" CHECK
+ OSD-TEXT OSD-TEXT# @ S" SLOT 1" COMPARE 0 S" F10: SLOT 1" CHECK
+ 300 SCRIPT SLOT-UP-KEY 10 EVENT S" sega-test.sms" PLAY-WITH DROP SAME-PICTURE? TRUE S" the line goes after 2 seconds" CHECK
+ 100 SCRIPT STATE-SAVE-KEY 90 EVENT S" sega-test.sms" PLAY-WITH DROP OSD-TEXT OSD-TEXT# @ S" SAVED 0" COMPARE 0 S" F9: SAVED 0" CHECK
+ SAME-PICTURE? FALSE S" F9: a line on the picture" CHECK
+ 100 SCRIPT STATE-LOAD-KEY 90 EVENT S" sega-test.sms" PLAY-WITH DROP OSD-TEXT OSD-TEXT# @ S" LOADED 0" COMPARE 0 S" F12: LOADED 0" CHECK
+ 100 SCRIPT SLOT-UP-KEY 80 EVENT SLOT-UP-KEY 81 EVENT STATE-LOAD-KEY 90 EVENT S" sega-test.sms" PLAY-WITH DROP
+ OSD-TEXT OSD-TEXT# @ S" ERROR 2" COMPARE 0 S" F12 without a state: ERROR 2" CHECK T-TOLD-ERROR @ NO-STATE S" and why, in the terminal" CHECK
+ S" sega-test.sg" 16384 FILE! 100 SCRIPT SLOT-UP-KEY 90 EVENT S" sega-test.sg" PLAY-WITH DROP
+ 1 BOX-DOTS 15 BOX-DOTS + 18 BOX-WIDTH * S" SG-1000: the box is black and white" CHECK 15 BOX-DOTS 0> TRUE S" SG-1000: letters in the box" CHECK
+ 100 SCRIPT S" sega-test.sg" PLAY-WITH DROP SAME-PICTURE? TRUE S" a new run: no line" CHECK
+ S" sega-test.state" DELETE-FILE THROW S" sega-test.state1" DELETE-FILE THROW S" sega-test.state9" DELETE-FILE THROW
+ S" sega-test.sav" DELETE-FILE DROP S" sega-test.sms" DELETE-FILE THROW S" sega-test.sg" DELETE-FILE THROW ;
 
 \ ---- The command line
 : NO-ARGS ( -- ) 0 T-ARGC ! 0 T-ARG# ! ; : ARG+ ( c-addr u -- ) T-ARGV T-ARGC @ 2* CELLS + 2! 1 T-ARGC +! ;
@@ -360,7 +397,7 @@ NO-ARGS S" sega-test.sg" ARG+ 10 COMMAND-TRY 0 S" FILE after --pal" CHECK PAL? @
  FM-KIND @ 0 S" compat no FM" CHECK BOOT-KIND @ 0 S" compat original boot policy" CHECK
  0 KIND ! PROFILE-LEGACY? TRUE S" next machine choice does not change running profile" CHECK
  2 KIND ! ;
-TEST-KEYS TEST-PADS TEST-FILES TEST-SOUND TEST-BUTTONS TEST-END TEST-STATE TEST-COMMAND TEST-PROFILES
+TEST-KEYS TEST-PADS TEST-FILES TEST-SOUND TEST-BUTTONS TEST-END TEST-STATE TEST-SLOTS TEST-COMMAND TEST-PROFILES
 DEPTH 0 S" stack" CHECK
 CHECKS @ . .( checks, ) FAILURES @ . .( failures) CR
 :NONAME FAILURES @ IF -4599 THROW THEN ; EXECUTE
