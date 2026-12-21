@@ -6,7 +6,31 @@
 
 状態の保存は F9、読み込みは F12、スロット（0〜9）の切替は F10 と F11 になった（`f2f9535`）。F10 は FORTH/Sigma の [issue #11](https://github.com/fukuyori/ForthSigma/issues/11) の修正を含む版が必要である。
 
-Mark III の `$DD` の bit6・bit7 は、同日に 0 から 1 へ変えた（`emu/sega/io.fs` の `PORT-DD`）。Charles MacDonald の「Sega Mark-III Hardware Notes」（2008）が「未接続で 1 を返す」と書き、Enri の図（VCC）と読み取り値が一致するためである。Esrael の図（GND）だけが 0 とする。実機で読んだ記録はなく、得る手段もないので、レモンが完了条件を資料の比較による判断へ改め、3336 を完了とした。未完了は 3339 だけである。経緯は [Mark III 制御の調査](MASTER_SYSTEM_MARK3_CONTROL_RESEARCH.md) の末尾にある。以下の記録にある「DD7/6=0」「Esrael 図を採用」は、この更新より前の状態を指す。
+Mark III の `$DD` の bit6・bit7 は、同日に 0 から 1 へ変えた（`emu/sega/io.fs` の `PORT-DD`）。Charles MacDonald の「Sega Mark-III Hardware Notes」（2008）が「未接続で 1 を返す」と書き、Enri の図（VCC）と読み取り値が一致するためである。Esrael の図（GND）だけが 0 とする。実機で読んだ記録はなく、得る手段もないので、レモンが完了条件を資料の比較による判断へ改め、3336 を完了とした。3339 の回帰検証も同日に終え、段階4（3190）の子タスクはすべて完了した。経緯は [Mark III 制御の調査](MASTER_SYSTEM_MARK3_CONTROL_RESEARCH.md) の末尾にある。以下の記録にある「DD7/6=0」「Esrael 図を採用」は、この更新より前の状態を指す。
+
+### 3339 の回帰検証（2026-12-21、HEAD `43f3214`、FORTH/Sigma 0.15.6）
+
+反映した実装の変更は 3336 の `$DD` bit6・bit7 だけである。変更後に次を実行し、失敗は 0 だった。
+
+| 種類 | テスト | 結果 |
+|---|---|---|
+| sigma | `run-compat-io.fs` | 383 checks |
+| sigma | `run-play.fs` | 365 checks, 0 failures |
+| sigma | `run-mappers.fs`、`run-hicom-mapper.fs`、`run-msx-mapper.fs`、`run-multicart-mappers.fs` | 41、31473、65099、81917 checks, 0 failures |
+| sigma | `run-sg-ram.fs`、`run-vdp-height.fs`、`run-host-height.fs` | 2359499、1508 checks, 0 failures、高さ5通り成功 |
+| sigma | `emu/z80/tests/run.fs`、`run-bus.fs` | 61、43 checks, 0 failures |
+| Python | `test_io.py`、`test_io_state.py`、`test_bus.py`、`test_bus_state.py` | 415、180、166、36、0 wrong |
+| Python | `test_compat_cli.py`、`test_msx_cli.py`、`test_sg_ram_cli.py`、`test_cart.py` | 57、20、29、21、0 wrong |
+| Python | `test_state.py`、`test_state_compat.py`、`test_state_height.py`、`test_mapper_state.py` | 188 names 0 missing、198、23、28、0 wrong |
+| Python | `test_fm_audio.py`、`test_fm_state.py`、`test_ym2413.py` | 18 scenarios、117 checks、1516 blocks（clang、gcc）、0 wrong |
+| Python | `test_vdp_boundaries.py`、`test_vdp_output.py`、`test_vdp_rom.py` | 129 cases、6 scenarios、15 scenarios、0 wrong |
+| Python | `test_multicart_loader.py`、`test_sg_ram_loader.py` | 76、71 cases、0 wrong |
+| Python | `test_msx_state.py`（baseline-v5）、`test_multicart_state.py`（baseline-v6）、`test_sg_ram_state.py`（baseline-v7） | 110、125、86 checks、0 wrong |
+| Python | `test_retroregen_state.py` | 4 continuations、0 wrong |
+
+Mark III 構成（モデル14、15）で RetroRegen と SMS Test Suite を再実行した（`.work/mastersystem-compat/` の `retro-14`、`retro-15`、`suite-14`、`suite-15`）。4ケースとも error=0 で情報画面に達した。地域判定の `$DD` の読み取り値は 255 になった。Test Suite 0.36 は「JPN?: Yes」「Model: Mark III」、RetroRegen は「REGION JAPAN (NO TH I/O)」と表示した。変更前のログと比べると、Test Suite の記録対象の入出力が 3124 回から 3126 回に増えた。`$DD` の上位が 11 になり、地域判定が2段目の確認まで進むためである。
+
+実行していないものは次のとおりである。`test_model.py` は SingleStepTests/z80 のデータが手元にない（Z80 のコードは変えていない）。`compare_sega.py` による機種別の比較、75本のゲームの実行、実機の試験、試聴、速度の再測定は行っていない。
 
 ## 最新の引き継ぎ（2026-12-19 22:17 JST）
 
