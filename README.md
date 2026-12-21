@@ -2,13 +2,17 @@
 
 An emulator of the Sega SG-1000, SC-3000 and Mark III / Master System, written in Forth for [FORTH/Sigma](https://github.com/fukuyori/ForthSigma) (0.15.1 or later, the full version). Work in progress: the plan is [docs/PLAN.md](docs/PLAN.md) (in Japanese).
 
-The experimental [YM2413 core](docs/MASTER_SYSTEM_FM_CORE.md) is connected to FM ports and player audio in the explicit NTSC compatibility models `jp-fm-compat` and `mark3-fm-compat`. These use documented digital approximations, including audio gain and resampling; they are not verified physical-hardware presets. See the [adopted compatibility design](docs/MASTER_SYSTEM_COMPAT_DESIGN.md). The native Forth core has been compared with a pinned emu2413 reference using Sigma 0.15.5.
+The experimental [YM2413 core](docs/MASTER_SYSTEM_FM_CORE.md) is connected to FM ports and player audio in the explicit NTSC compatibility models `jp-fm-compat` and `mark3-fm-compat`. These use documented digital approximations, including audio gain and resampling; they are not verified physical-hardware presets. See the [adopted compatibility design](docs/MASTER_SYSTEM_COMPAT_DESIGN.md). The latest [performance and PCM/state checks](docs/MASTER_SYSTEM_FM_PERFORMANCE.md) used 64-bit Sigma 0.15.6.
+
+Current scope and outstanding limitations: [compatibility](docs/COMPATIBILITY.md). Test commands, prerequisites and dated results: [testing](docs/TESTING.md). Both pages are in Japanese. User manuals: [English](docs/emu/sega/README.md) / [日本語](docs/emu/sega/README.ja.md). On Windows, F10 slot selection needs the Sigma fix included in the tested 0.15.6 version.
 
 To play a game (`.sg`, `.sc`, `.sms`, or a `.zip` with one), from the repository root:
 
 ```
 sigma emu/sega/play.fs game.sms
 ```
+
+For a raw `.bin` file, choose the machine explicitly, for example `sigma emu/sega/play.fs --sms --mapper codemasters --pal "game.bin"`. Choose the mapper and TV setting for the cartridge. This normal CLI configuration uses 192 lines; 224 lines require the internal late-VDP configuration described in the manual.
 
 For the Japanese FM compatibility model: `sigma emu/sega/play.fs --model jp-fm-compat game.sms`. FM-free counterparts are `jp-compat` and `mark3-compat`.
 
@@ -28,6 +32,6 @@ The Z80 CPU in `emu/z80` comes from ForthSigma (`90aa028`); see [docs/emu/z80](d
 sigma emu/z80/tests/run.fs
 ```
 
-Windows standalone and Inno Setup build scripts: [distribution instructions](docs/DISTRIBUTION.md) (Japanese). Signing uses `-Sign` and `CODESIGN_CERT`.
+Windows standalone and Inno Setup build scripts: [distribution instructions](docs/DISTRIBUTION.md) (Japanese). Signing uses `-Sign` and `CODESIGN_CERT`. Distribution is not currently planned.
 
 No games and no BIOS are included. MIT License.

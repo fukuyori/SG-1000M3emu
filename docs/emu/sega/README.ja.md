@@ -2,6 +2,8 @@
 
 英語版：[README.md](README.md)。計画は [docs/PLAN.md](../../PLAN.md)。済んだのは、段階1（本体と TMS9918A）、段階2（マークIII の VDP）、段階3（音、PSG）、段階4（カートリッジと読み込み）、段階5（窓で遊ぶ）、段階6（公開の試験、PAL、速さ、この文書）です。その後に、機械の状態の保存（F9、F12。スロットは F10、F11）を作りました。
 
+現在の対応範囲と未対応機能は[対応範囲](../../COMPATIBILITY.md)、コマンドの前提条件と日付付きの確認結果は[検証手順](../../TESTING.md)を参照してください。FM高速化後の検証環境は64ビットのSigma 0.15.6です。下の初期段階の説明と、現在の互換構成を区別します。
+
 ## 本体
 
 `INCLUDE emu/sega/sega.fs` で、Z80（[emu/z80](../z80/README.ja.md)）、TMS9918A（`emu/sega/tms9918.fs`）、マークIII のモード 4（`emu/sega/mode4.fs`）、PSG（`emu/sega/psg.fs`）、本体を、語彙 `SEGA` に読み込みます。
@@ -12,10 +14,10 @@
 | `CART`、`CART-SIZE` | カートリッジ。2 MiB まで。`CART-CLEAR` で $FF にする |
 | `LOAD-GAME` | ( c-addr u -- ) ゲームのファイルとセーブのファイルを読む（`emu/sega/cartridge.fs`）。その後で `MACHINE-START` |
 | `CHOOSE-KIND` | ( kind -- ) 0・1・2 で機種を選ぶ。-1 ならファイルの拡張子で選ぶ |
-| `CHOOSE-MODEL`、`CHOICES-RESET` | `0 CHOOSE-MODEL`は従来のSMS互換構成を指定。`CHOICES-RESET`はファイル読み込みの機種・モデル指定を解除する |
+| `CHOOSE-MODEL`、`CHOICES-RESET` | `0 CHOOSE-MODEL`は従来のSMS互換構成を指定。12〜15は下記のNTSC互換構成。`CHOICES-RESET`は機種・モデル・マッパー指定を解除する |
 | `CHOOSE-MAPPER` | ( mapper -- ) SMS用は1〜8、SG追加RAMは9／10。下の`--mapper`を参照。`CHOICES-RESET`で解除する |
 | `SAVE-STORE` | カートリッジの RAM が変わっていれば game.sav に書く |
-| `STATE-SAVE`、`STATE-LOAD` | 機械の状態を全部 game.state に書く、それを戻す（`emu/sega/state.fs`） |
+| `STATE-SAVE`、`STATE-LOAD` | 機械の状態を現在のスロットのファイルに保存・復元する（`emu/sega/state.fs`）。スロット0はgame.state、1〜9はgame.state1〜game.state9 |
 | `MACHINE-START` | `CART` のカートリッジで電源を入れる |
 | `FRAME` | 1画面を動かす。228 T の行が262行（59736 T）。PAL では 313行（71364 T） |
 | `SAMPLES`、`SAMPLE#` | その画面の音。16 ビットの標本が `SAMPLE#` 個、1秒に 48000 |
@@ -29,15 +31,15 @@
 - メモリー：カートリッジは $0000〜$BFFF です。RAM は $C000〜$FFFF に置き、SG-1000 は 1 KiB、SC-3000 は 2 KiB、マークIII は 8 KiB を繰り返します。カートリッジは下に書きます。
 - ポートは A7 と A6 で分かれます。$00〜$7F は読むと $FF で、$40〜$7F への書き込みは PSG です。$80〜$BF は VDP で、A0 が 0 ならデータ、1 なら制御と状態です。$C0〜$FF は、SG-1000 ではパッド（$DC と $DD。$DD のビット 4〜7 は 1）、SC-3000 では 8255 です。8255 のポート C のビット 0〜2 でキーボードの行を選び、行 7 がパッドです。ポート B のビット 4〜7 は、上から 0 1 1 1 です。ポートの読み書きは、I/O のサイクルに入って 2 T の時です。
 - 8255 はモード 0 で動きます。ビット 7 が 1 の制御語で各ポートの向きを決め、出力のラッチを 0 にします。出力のポートを読むとラッチの値、入力にしたポート C の半分は 1 を読みます。キーボードの行は、向きに関係なくポート C のラッチで選びます。電源を入れた時は、全部が入力です。
-- マークIII は、海外のマスターシステム（NTSC）として作りました（SMS Power の「I/O port map」「Peripheral ports」「Reset button」）。A7、A6、A0 で分かれます。
-  - $00〜$3F は、読むと $FF です。書き込みは $3E（メモリーの制御。値を残し、段階4で使う）か $3F（I/O の制御）です。
+- 従来のSMS互換構成（`--sms`、`--model compat`）のI/Oは、海外SMSを基にしています（SMS Power の「I/O port map」「Peripheral ports」「Reset button」）。以下はこの構成の説明です。日本版・Mark IIIの互換構成は後述します。A7、A6、A0で分かれます。
+  - $00〜$3F は、読むと $FF です。書き込みは $3E（この従来構成では値の保持のみ）か $3F（I/O の制御）です。
   - $40〜$7F は、読むと V カウンターか H カウンターで、書き込みは PSG です。
   - $80〜$BF は VDP です。$C0〜$FF は、読むと $DC か $DD で、書き込みは何もしません。
   - $DC は SG-1000 と同じです。$DD のビット 0〜3 も SG-1000 と同じで、ビット 4 がリセットのボタン、ビット 5 は 1、ビット 6 と 7 がパッド 1 と 2 の TH です。
   - $3F のビット 0〜3 は、パッド 1 の TR と TH、パッド 2 の TR と TH を、入力（1）か出力にします。ビット 4〜7 は出力の値で、TR 1、TH 1、TR 2、TH 2 の順です。出力のピンはその値を読み、入力の TH は 1 を読みます。電源を入れた時の $3F は $FF です。
   - TH が 0 から 1 に変わった時の H カウンターを、$7F で読めるように残します（電源を入れた時は 0）。この向きだけです（FluBBa の SMS VDP Test による。初めは両方の向きで残していた）。
 - SMS系の互換構成は、ゲーム起動用のSPを$DFF0にします。US/欧州SMS BIOS v1.3がゲームへ渡す値に合わせた合成起動であり、BIOSのないマークIIIの実機初期値という意味ではありません。日本BIOS v2.1は呼出し経路が異なり、公開命令列から算出した引渡し時のSPは$DFEBです。ヨーロッパのゲームにはSPを決める前にサブルーチンを呼ぶものがあり、$FFFFで始めると戻り先がマッパーの$FFFDに書かれます（Shadow Dancer、Ace of Aces）。[版ごとの照合結果](../../MASTER_SYSTEM_BOOT_RESEARCH.md)を参照。
-- PAL：`PAL?`（または `--pal`）で、3つの機械のどれも、次に電源を入れた時から PAL になります。1画面は 228 T ステートの行が 313 で、クロックは 3546893 Hz、1秒に 50 画面です。画面、フレームの印、行のカウンターは NTSC と同じで、193〜312 行で行のカウンターに R10 を入れます。V カウンターは 0〜242 の次が 186〜255 です。
+- PAL：`PAL?`（または `--pal`）で、3つの機械のどれも、次に電源を入れた時から PAL になります。1画面は 228 T ステートの行が 313 で、クロックは 3546893 Hz、1秒に 50 画面です。従来の192行構成では、画面、フレームの印、行のカウンターは NTSC と同じで、193〜312 行で行のカウンターに R10 を入れます。V カウンターは 0〜242 の次が 186〜255 です。
 
 ## TMS9918A
 
@@ -82,7 +84,7 @@ TI のデータシート（1982年）と、Sean Young の「TMS9918A」（SMS Po
 
 ## マークIII の VDP
 
-Charles MacDonald の「Sega Master System VDP documentation」（2002年）と、SMS Power の「VDP Registers」「Palette」「Scanline counter」によります。チップは、マークIII と最初のマスターシステムの 315-5124 で、192 行だけです。
+Charles MacDonald の「Sega Master System VDP documentation」（2002年）と、SMS Power の「VDP Registers」「Palette」「Scanline counter」によります。この節は従来のSMS互換構成の315-5124相当・192行を説明します。追加した初期／後期VDPの差と224／PAL240行は、後述の「実験用のVDP構成」を参照してください。
 
 - モード：R0 のビット 2（M4）が立ち、R1 のビット 4 が立っていなければ、モード 4 です。R1 のビット 4 も立っていれば「invalid text mode」（6章の表）で、決まった色のテキストとして描きます。M4 がなければ、古いモードを TMS9918A と同じに描き、決まった色にします（「Palette」のページの表）。
 - カラーRAM：6 ビットの色が 32 個で、コード 3 で書きます。0〜15 が背景のパレット、16〜31 がスプライトのパレットです。
@@ -114,7 +116,7 @@ Charles MacDonald の「Sega Master System VDP documentation」（2002年）と�
   - 衝突は、画面の中のドットだけを数える（左の列で隠れたドットも数える）
   - $00〜$3F を読むと $FF（資料ではオープンバス）
   - 出力にした TR は、その値を読む
-- 作っていないもの：invalid text mode の CRAM の色・タイルの繰り返し・スクロール、R3、R4、R6 のビット 0〜1 のマスク、224 行と 240 行、R8 で空いたドットにスプライト 0 が出ること、後のチップの拡大のしかた、BIOS、ポート $3E、BIOS が $C000 に残すバイト
+- 従来構成で未対応のもの：invalid text mode の CRAM の色・タイルの繰り返し・スクロール、R8 で空いたドットにスプライト0が出ることなど。R3・R4・R6のマスク、後期VDP、224／PAL240行、メモリー制御、合成起動値は別の内部モデル・互換構成で実装しています。BIOS自体の実行は未対応です。[現在の対応範囲](../../COMPATIBILITY.md)を参照してください。
 
 ## PSG
 
@@ -136,10 +138,12 @@ SG-1000 と SC-3000 の SN76489 と、マークIII の VDP の中の同じもの
 ## 遊ぶ
 
 ```
-sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [--pal] game.sg
+sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--mapper NAME] [--pal] FILE
 ```
 
 `emu/sega/play.fs` は、ゲームを窓と音で動かします。ファイルは `.sg`・`.sc`・`.sms` か、そのどれか1つだけを入れた `.zip` です。機種は拡張子で決まります（`.sg` は SG-1000、`.sc` は SC-3000、`.sms` はマークIII／マスターシステム）。`--sg`・`--sc`・`--sms` で選び直せます。`--pal` を付けると PAL の機械（1秒に 50 画面）になります。Back to the Future Part III のような、PAL でないと動かないヨーロッパのゲームのためです。キーボード SK-1100 を付けた SG-1000 は、ここでは SC-3000 です（`--sc`）。引数なしで `INCLUDE emu/sega/play.fs` とすると、語を読み込むだけです：`ALSO SEGA S" game.sms" SEGA-PLAY`。
+
+`.bin`の生ROMは、`--sg`・`--sc`・`--sms`などで機種を明示すれば読み込めます。例：`sigma emu/sega/play.fs --sms --mapper codemasters --pal "game.bin"`。マッパーと映像方式は対象に合わせます。この通常コマンドは192行構成です。224行を使う内部モデル5の起動例は[Micro Machinesの記録](../../MASTER_SYSTEM_DEMO_STAGE3.md)を参照してください。
 
 `--model compat`でも、従来の`.sms`・`--sms`と同じ構成を選べます。拡張子より明示指定を優先し、ZIP内が`.sg`でもSMS互換構成で読みます。`--sg`・`--sc`・`--sms`・`--model`の併用と重複はエラーです。`--pal`は映像方式だけを変え、機種指定の前後どちらにも置けます。
 
@@ -154,17 +158,19 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [-
 | Enter、F3 | ポーズのボタン（NMI）。SC-3000 では F3 だけ（SC-3000 の RESET キー） |
 | F4 | マスターシステムのリセットのボタン。押している間（マークIII だけ） |
 | F2 | 一時停止と再開 |
-| F5 | 電源を入れ直す。セガ用カートリッジRAMは保持し、Codemastersの揮発RAMは消去 |
+| F5 | 電源を入れ直す。セガ用カートリッジRAMは保持し、CodemastersとSG追加方式の揮発RAMは消去 |
 | F9 | 機械の状態を、今のスロットのファイル（ゲームの横の game.state、game.state1〜game.state9）に保存する |
 | F12 | 今のスロットのファイルから状態を戻す：F9 を押した所からゲームが続く |
 | F10 | 状態のスロットを1つ進める（0〜9。9 の次は 0） |
 | F11 | 状態のスロットを1つ戻す（0 の前は 9） |
 | Esc、窓を閉じるボタン | 終わり |
 
+WindowsでF10を使うにはSigma側の修正を含む版が必要です。この環境では0.15.6で確認しています。
+
 - ゲームパッド：1つ目がパッド1（キーと一緒）、2つ目がパッド2です。標準の配置のゲームパッドでは、ボタン1は下か左のボタン（south、west）、ボタン2は右か上のボタン（east、north）、start はポーズのボタンです。そのほかのゲームパッドでは、ボタン1はボタン0か3、ボタン2は1か2、start は9か11です。スティック、十字、ハットのどれでも方向になります。両側を同時に押すと、どちらでもないとします。
 - 速さ：ForthSigma の ZX Spectrum と同じく、音で決めます。1画面は 3579545 Hz の 59736 T ステート（16688 µs、1秒に 59.92 画面）で、48 kHz の標本が約 801 個です。PAL では 3546893 Hz の 71364 T ステート（20120 µs、1秒に 49.70 画面）で、標本が約 966 個です。毎画面の後、音の流れに 2400 個（50 ms）より多くある間は待ちます（34 ms まで）。音の装置がない時は時計に合わせます。遅いコンピューターでは、少なくとも3画面に1つは表示します。
 - セガ方式のカートリッジRAMは、変わっていれば、300画面ごと、F5 の前、終わりに game.sav に書きます。
-- 状態（F9、F12、`emu/sega/state.fs`）：ゲームごとに10個のスロットがあり、ファイルはゲームのファイルの横です。スロット0 は game.state（`OutRun (World).zip` なら `OutRun (World).state`）、スロット1〜9 は game.state1〜game.state9 です。F10 でスロットを1つ進め、F11 で1つ戻します。9 の次は 0、0 の前は 9 です。始めはいつもスロット0 です。F9 は今のスロットの前のものに上書きします。スロットを変えた時と、F9・F12 の後は、画面の左上に2秒間 `SLOT 3`・`SAVED 3`・`LOADED 3`・`ERROR 3` のように出ます（数字はスロット）。この表示は画面の写しに描くので、状態のファイルには入りません。画面と画面の間の機械を全部持ちます：Z80 とその時刻、RAM、カートリッジの RAM、マッパー、VDP（VRAM、レジスター、カラー RAM、時刻、画面）、PSG、パッド、ポート。頭に機種、NTSC か PAL か、カートリッジの大きさと合計を書き、F12 は同じ機種の同じゲームの状態だけを受け取ります。何かを変える前にファイルを全部読みます。カートリッジの RAM も状態と一緒に戻るので、次の game.sav は状態の RAM になります。F9・F10・F11・F12 は一時停止中（F2）にも使えます。どれも端末に1行（「state saved, slot 3」「state loaded, slot 3」「slot 3」か、できない理由）を書き、できなかった時はゲームはそのまま続きます。ファイルは game.state.new に書いてから名前を変えます。大きさは 約117 KiB で、中身は `sigma` のメモリーのままの形（セルは8バイト）なので、このエミュレーター専用です。macOS では F11 をシステムが使う（デスクトップを表示）ことがあるので、fn と一緒に押すか、キーボードの設定で切ってください。
+- 状態（F9、F12、`emu/sega/state.fs`）：ゲームごとに10個のスロットがあり、ファイルはゲームのファイルの横です。スロット0 は game.state（`OutRun (World).zip` なら `OutRun (World).state`）、スロット1〜9 は game.state1〜game.state9 です。F10 でスロットを1つ進め、F11 で1つ戻します。9 の次は 0、0 の前は 9 です。始めはいつもスロット0 です。F9 は今のスロットの前のものに上書きします。スロットを変えた時と、F9・F12 の後は、画面の左上に2秒間 `SLOT 3`・`SAVED 3`・`LOADED 3`・`ERROR 3` のように出ます（数字はスロット）。この表示は画面の写しに描くので、状態のファイルには入りません。画面と画面の間の機械を全部持ちます：Z80 とその時刻、RAM、カートリッジの RAM、マッパー、VDP（VRAM、レジスター、カラー RAM、時刻、画面）、PSG、パッド、ポート。頭に機種、NTSC か PAL か、カートリッジの大きさと合計を書き、F12 は同じ機種の同じゲームの状態だけを受け取ります。何かを変える前にファイルを全部読みます。カートリッジの RAM も状態と一緒に戻るので、次の game.sav は状態の RAM になります。F9・F10・F11・F12 は一時停止中（F2）にも使えます。どれも端末に1行（「state saved, slot 3」「state loaded, slot 3」「slot 3」か、できない理由）を書き、できなかった時はゲームはそのまま続きます。選択スロットのファイル名に.newを付けて書き、完了後に名前を変えます。形式8の大きさは127,638バイト（約125 KiB） で、中身は `sigma` のメモリーのままの形（セルは8バイト）なので、このエミュレーター専用です。macOS では F11 をシステムが使う（デスクトップを表示）ことがあるので、fn と一緒に押すか、キーボードの設定で切ってください。
 - 色。TMS9918A：データシートの表 2-3 から求めました。表は Y、R-Y、B-Y を電圧で示し、色のない時の R-Y と B-Y は 0.47 です。R = Y + (R-Y − 0.47)、B = Y + (B-Y − 0.47)、G = (Y − 0.299 R − 0.114 B) / 0.587 で、それぞれ 0〜1 です。色 0〜15 は 000000、000000、21C842、5EDC78、5455ED、7D76FC、D4524C、42ECF5、FC5554、FF7978、D4C154、E6CE80、21B03B、C95BBA、CCCCCC、FFFFFF です。マークIII：色の2ビットずつが 0、85、170、255 です。
 
 状態ファイルは形式8で保存し、モデル、I/O、VDP、FM、マッパー、カートリッジRAM容量、起動方針などを照合します。YM2413本体、未完の音声積算、互換I/Oのラッチとカウンターも保存します。形式1〜7は独立した旧レイアウトと受入構成を固定しています。形式4は末尾がDATA-BUSのままです。形式1〜4は新モデル12〜15へ、形式1〜5はMSX方式へ、形式1〜6は新しい複数ゲーム方式やSMSの1 MiB超ROMへ読み込めません。形式7は初期窓連動状態を1セル追加しました。形式8は同じbodyサイズのままSG追加RAMを識別し、新SG方式への旧形式1〜7の読込みを拒否します。読込失敗時は実行中の状態を変えず、`.sav`も変換しません。
@@ -189,7 +195,7 @@ sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [-
 
 ### NTSCのI/O・FM互換構成
 
-`--model jp-compat`、`jp-fm-compat`、`mark3-compat`、`mark3-fm-compat`で、新モデル12〜15を選べます。NTSC限定で、例えば `sigma emu/sega/play.fs --model jp-fm-compat game.sms` と実行します。予約済みの実機名は引き続き拒否します。日本版bit2はMAME互換の極性、FMカウンターは走査線単位の近似、Mark IIIの音源切替はデジタル消音を採用しました。起動値、保持バス、音量比、再標本化も近似を含み、実機と同一の回路・音質を確認した構成ではありません。[採用方針と差分](../../MASTER_SYSTEM_COMPAT_DESIGN.md)を参照してください。FMなしのPSG出力は従来方式を維持し、FM付きだけ両音源を区間の重み付き平均で混合します。`emu/sega/ym2413.fs`の音源本体をFMポート・音声出力・形式8へ接続しました。64 bitのSigma 0.15.5で検証し、`YM-STEP`は72マスタークロック分で、48 kHz標本とは区別します。[単体結果と参照元への意図的補正](../../MASTER_SYSTEM_FM_CORE.md)、[MITの著作権・許諾文](../../../LICENSES/emu2413.txt)を参照してください。`python emu/sega/tests/test_ym2413.py`で固定Cとの比較を実行でき、Cコンパイラーはこの試験だけに必要です。
+`--model jp-compat`、`jp-fm-compat`、`mark3-compat`、`mark3-fm-compat`で、新モデル12〜15を選べます。NTSC限定で、例えば `sigma emu/sega/play.fs --model jp-fm-compat game.sms` と実行します。予約済みの実機名は引き続き拒否します。日本版の$3E bit2は1でパッド無効・0で有効とし、FMカウンターは走査線単位の近似、Mark IIIの音源切替はデジタル消音を採用しました。起動値、保持バス、音量比、再標本化も近似を含み、実機と同一の回路・音質を確認した構成ではありません。[採用方針と差分](../../MASTER_SYSTEM_COMPAT_DESIGN.md)を参照してください。FMなしのPSG出力は従来方式を維持し、FM付きだけ両音源を区間の重み付き平均で混合します。`emu/sega/ym2413.fs`の音源本体をFMポート・音声出力・形式8へ接続しました。最新の高速化は64 bitのSigma 0.15.6で検証し、`YM-STEP`は72マスタークロック分で、48 kHz標本とは区別します。[単体結果と参照元への意図的補正](../../MASTER_SYSTEM_FM_CORE.md)、[高速化とPCM・状態の回帰検証](../../MASTER_SYSTEM_FM_PERFORMANCE.md)、[MITの著作権・許諾文](../../../LICENSES/emu2413.txt)を参照してください。`python emu/sega/tests/test_ym2413.py`で固定Cとの比較を実行でき、Cコンパイラーはこの試験だけに必要です。
 
 ### SC-3000 のキーボード
 
@@ -226,6 +232,14 @@ SC-3000 の RESET キーは行列の中になく、NMI につながっていま�
 
 ## 試験
 
+2026-12-21の文書整備で、次を再実行しました。実行条件とほかの試験の前提は[検証手順](../../TESTING.md)にまとめています。
+
+| 試験 | 結果 |
+|---|---|
+| `test_state.py` | 188項目、欠落0 |
+| `test_cart.py sigma` | 21件、違い0 |
+| `run-play.fs` | 365件、失敗0 |
+
 ForthSigma 0.15.1 以降の `sigma` で、リポジトリの一番上から動かします。
 
 保持バスと状態移行の合成試験は、PowerShellから次のコマンドで実行します。実行体はPATH上のsigmaを使います。
@@ -237,7 +251,11 @@ python emu/sega/tests/test_state_compat.py
 python emu/sega/tests/test_io_state.py
 ```
 
-測定結果は[バス近似の記録](../../MASTER_SYSTEM_BUS_RESULT.md)にまとめます。これらの試験だけで実機の電気的挙動を確認したとは扱いません。
+測定結果は[バス近似の記録](../../MASTER_SYSTEM_BUS_RESULT.md)にあります。これらの試験だけで実機の電気的挙動を確認したとは扱いません。直近の件数、必要な引数、追加データは[検証手順](../../TESTING.md)を参照してください。
+
+### 試験ツールと過去の検証
+
+以下の段階1〜6、CPU比較、ゲームの状態継続、各CPUの速度は、それぞれの実装時点の検証記録です。今回の文書整備では、保存対象・ローダー・プレイヤーを再実行しました。過去の全試験やゲームを現在版で再実行した結果ではありません。その後のマッパー・追加RAM・FM・VDP拡張の結果は、上の各節のリンク先に分けています。
 
 - `python3 emu/sega/tests/test_model.py FOLDER` は、モデルの Z80 を SingleStepTests/z80（MIT License、`ebe1875`。このリポジトリには入れない）と比べます。269命令、269,000件で、違いは 0 です。
 - `python3 emu/sega/tests/compare_sega.py SIGMA [本数] [種] [画面数]` は、でたらめに作ったプログラムを、Forth の本体と `sega_model.py` で動かします。モデルは Forth とは別に書いたもので、1ドットずつ計算します。毎画面、全ドット、IN で読んだ値、音の標本の全部、レジスター、T ステート、PSG の状態と、VDP と 8255 の状態（アドレス、組の途中か、先読みのバイト、コード、状態、F の時刻、行のカウンターと割り込みの待ち、取り込んだ R9、ポート $3E と $3F、残した H カウンター、状態のビット 5 と 6 が立つ予定の時刻、8255 のラッチと向き）を比べます。最後に、RAM、VRAM、VDP のレジスター、カラーRAM を比べます。
@@ -253,7 +271,7 @@ python emu/sega/tests/test_io_state.py
 - 速さ（i7-8700K、窓なし、音あり。`sigma emu/sega/bench/speed.fs [--sg | --sc | --sms] [--pal] FILE` で、300画面の後の600画面）：SG-1000 の Zaxxon は1画面 5.0 ms、Sega-Galaga 4.9、Elevator Action 4.9、マークIII の Alex Kidd in Miracle World 7.0、Fantasy Zone 7.3、OutRun 7.7、Golden Axe 7.9、Thunder Blade 8.2、Shadow Dancer（PAL）8.0 です。実機の1画面は 16.7 ms（PAL は 20.1）です。PSG だけで 約1.9 ms です。Ryzen 7 7700（Windows）では、Zaxxon 3.8、Sega-Galaga 3.7、Elevator Action 3.6、Alex Kidd 5.5、Fantasy Zone 5.7、OutRun 6.0、Golden Axe 6.3、Thunder Blade 6.1、Shadow Dancer（PAL）6.2 です。Apple M5（macOS）では、Zaxxon 2.1、Sega-Galaga 2.2、Elevator Action 2.0、Alex Kidd 3.0、Fantasy Zone 3.1、OutRun 3.3、Golden Axe 3.3、Thunder Blade 3.5、Shadow Dancer（PAL）3.4 です。
 - `python3 emu/sega/tests/test_cart.py SIGMA` は、ゲームのファイルと ZIP を作り、読み込み、大きさ、ヘッダー、拡張子、読み込んだゲームでのマッパー、$8000 の RAM、game.sav、読み込みに失敗した時に前のゲームが残ることを確かめます。21件で、違いは 0 です。
 - `sigma emu/sega/tests/run-play.fs` は、遊ぶ所を、決めた時計・キーボード・窓・ゲームパッド・音の装置で、窓を開けずに動かします。SC-3000 の全部のキー（窓の中）と、記号・一部の文字と数字・ほかのキーの文字（端末）、キーとゲームパッド（2つの配置）からのパッド、ファイル（.sg、.sc、.sms、ZIP、終わりの game.sav）、少し遅い・速い・遅れて始まる・ない音の装置と、遅いコンピューター、戻された時計での速さ、ボタン（各機種のポーズ、押したままの start、一時停止、F5、F4）、F9 と F12（F9 の後のポーズと画面が戻ること、新しい実行と一時停止中の読み込み、状態がまだない時、ほかの機種・ゲーム・PAL・ファイル、.new が残らないこと、RAM を使う前の状態の後の game.sav）、スロット（F10 と F11、端で回ること、スロットごとのファイル、新しい実行はスロット0、画面の表示が2秒で消えることと PIXELS を変えないこと）、終わり方、コマンドライン（`--pal` と、同じ種類のオプションを2つ付けたもの）を確かめます。365件で、失敗は 0 です。
-- `python3 emu/sega/tests/test_state.py` は、機械のファイルの VARIABLE・CREATE・VALUE（154個）が全部 `state.fs` に出ていること（状態の部品か、保存しない理由の一覧）を確かめます。
+- `python3 emu/sega/tests/test_state.py` は、機械のファイルの VARIABLE・2VARIABLE・CREATE・VALUE（2026-12-21の確認では188項目）が全部 `state.fs` に出ていること（状態の部品か、保存しない理由の一覧）を確かめます。欠落は0でした。
 - `sigma emu/sega/tests/state-try.fs [--sg | --sc | --sms] [--pal] FILE N M STATE` は、N 画面動かして状態を保存し、さらに M 画面動かします。次に電源を入れ直してほかの画面を動かし、状態を戻して同じ M 画面を動かします。両方の画面・標本・終わりの状態の部品の合計を比べ、「same」か「DIFFERENT」（終了コード 1）を書きます。`FILE load M STATE` は新しいプロセスで状態を戻し、M 画面の合計を書きます。
 - `sigma emu/sega/tests/try.fs [--sg | --sc | --sms] [--pal] FILE [画面数 [picture.ppm]]` は、ゲームを窓と音の装置なしで動かします。300画面目からときどきボタン1を押し、250画面ごとに PC、変わったドットの数、標本の幅を書き、最後の画面をファイルに書けます。
 - `sigma emu/sega/tests/press.fs [--sg | --sc | --sms] [--pal] FILE 画面数 OUT.ppm [N:KEY ...]` は、ほかの人の試験プログラムを動かし、そのボタンを押します。`N:KEY` は、N 画面目から 6 画面の間 KEY（パッド 1 の u d l r 1 2、p はポーズのボタン、R はリセットのボタン）を押します。最後の画面をファイルに書きます。

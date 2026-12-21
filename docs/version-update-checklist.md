@@ -4,6 +4,7 @@
 
 - アプリの版番号を導入・変更する場合は、その定義元を本書に追記する。
 - README.md、docs/emu/sega/README.md、README.ja.md：必要なSigma版、使用方法、互換性、変更後の試験結果。
+- docs/COMPATIBILITY.md、docs/TESTING.md：公開CLIと内部モデルの対応範囲、保存形式のサイズ、試験件数・前提データ・確認日。過去の結果と今回の再実行を区別する。
 - emu/sega/state.fsのSTATE-VERSION：保存形式を変える場合のみ。旧形式の読み込み方針と試験も更新する。
   - 形式6では旧V5表と受入構成を固定し、新MSXマッパーへの旧形式1〜5の読込みを拒否する。bodyのサイズが同じでもversionの意味を維持する。
   - 形式7は旧V6表・容量と方式のdomainを固定し、MAPPER-LINKEDを追加する。新複数ゲーム方式と1MiB超ROMへ旧状態を変換しない。ROM上限・ZIP内非圧縮サイズ・CLIの実際のhelp・英日説明も同時に更新する。

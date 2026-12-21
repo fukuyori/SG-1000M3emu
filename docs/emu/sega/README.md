@@ -2,6 +2,8 @@
 
 Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../../PLAN.md) (in Japanese). Done: stage 1, the machines and the TMS9918A; stage 2, the VDP of the Mark III; stage 3, the sound (PSG); stage 4, the cartridges and loading games; stage 5, playing in a window; stage 6, public tests, PAL, speed and these docs. After them: saving the state of the machine (F9, F12; its slots F10, F11).
 
+For current support and limitations, see [compatibility](../../COMPATIBILITY.md). For test prerequisites and dated results, see [testing](../../TESTING.md); both pages are in Japanese. The FM optimisation was validated with 64-bit Sigma 0.15.6. Distinguish the initial-stage descriptions below from the later compatibility configurations.
+
 ## The machine
 
 `INCLUDE emu/sega/sega.fs` loads the Z80 ([emu/z80](../z80/README.md)), the TMS9918A (`emu/sega/tms9918.fs`), mode 4 of the Mark III (`emu/sega/mode4.fs`), the PSG (`emu/sega/psg.fs`) and the machines into the vocabulary `SEGA`.
@@ -12,10 +14,10 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 | `CART`, `CART-SIZE` | The cartridge, up to 2 MiB; `CART-CLEAR` fills it with $FF |
 | `LOAD-GAME` | ( c-addr u -- ) Load a game file and its save file (`emu/sega/cartridge.fs`); then `MACHINE-START` |
 | `CHOOSE-KIND` | ( kind -- ) 0, 1 or 2 to choose the machine, -1 to go by the ending of the file |
-| `CHOOSE-MODEL`, `CHOICES-RESET` | `0 CHOOSE-MODEL` selects the existing SMS-compatible configuration. `CHOICES-RESET` clears machine and model overrides for file loading |
+| `CHOOSE-MODEL`, `CHOICES-RESET` | `0 CHOOSE-MODEL` selects the existing SMS-compatible configuration; 12–15 select the NTSC compatibility models below. `CHOICES-RESET` clears machine, model and mapper overrides |
 | `CHOOSE-MAPPER` | ( mapper -- ) SMS mapper IDs 1–8, or SG expansion IDs 9/10. See `--mapper` below; `CHOICES-RESET` clears it |
 | `SAVE-STORE` | Write the cartridge RAM to game.sav when it has changed |
-| `STATE-SAVE`, `STATE-LOAD` | Write the whole state of the machine to game.state, and take it back (`emu/sega/state.fs`) |
+| `STATE-SAVE`, `STATE-LOAD` | Save and restore the whole machine in the selected slot (`emu/sega/state.fs`): game.state for slot 0, game.state1–game.state9 for slots 1–9 |
 | `MACHINE-START` | Power on with the cartridge in `CART` |
 | `FRAME` | Run one picture: 262 lines of 228 T-states (59736); PAL 313 (71364) |
 | `SAMPLES`, `SAMPLE#` | The sound of the picture: `SAMPLE#` samples of 16 bits, 48000 a second |
@@ -29,15 +31,15 @@ Japanese version: [README.ja.md](README.ja.md). The plan is [docs/PLAN.md](../..
 - Memory: the cartridge at $0000-$BFFF; RAM at $C000-$FFFF, 1 KiB on the SG-1000, 2 KiB on the SC-3000 and 8 KiB on the Mark III, repeated. Cartridges: see below.
 - Ports, by A7 and A6: $00-$7F read $FF, and $40-$7F write the PSG. $80-$BF are the VDP: A0 low the data, high the control and the status. $C0-$FF: on the SG-1000, the pads ($DC, and $DD with bits 4-7 reading 1); on the SC-3000, the 8255. Its port C bits 0-2 choose the keyboard row; row 7 is the pads. Port B bits 4-7 read 0 1 1 1 from the top. A port is read or written 2 T-states into its I/O cycle.
 - The 8255 works in mode 0. A control word with bit 7 set chooses the direction of each port and clears the output latches. A port that is an output reads its latch, and a half of port C that is an input reads 1s. The keyboard row is the latch of port C whatever its direction. At power on all ports are inputs.
-- The Mark III is an export Master System, NTSC (SMS Power, "I/O port map", "Peripheral ports", "Reset button"). By A7, A6 and A0:
-  - $00-$3F read $FF. Writes go to $3E (memory control: kept for stage 4) or $3F (I/O control).
+- The existing SMS-compatible configuration (`--sms`, `--model compat`) uses export-SMS I/O (SMS Power, "I/O port map", "Peripheral ports", "Reset button"). The following describes this configuration; the Japanese and Mark III compatibility models are described below. By A7, A6 and A0:
+  - $00-$3F read $FF. Writes go to $3E (the value is retained only in this legacy configuration) or $3F (I/O control).
   - $40-$7F read the V counter or the H counter, and write the PSG.
   - $80-$BF are the VDP. $C0-$FF read $DC or $DD and write nothing.
   - $DC is as on the SG-1000. $DD bits 0-3 are as on the SG-1000; bit 4 is the reset button, bit 5 reads 1, and bits 6 and 7 are the TH pins of pads 1 and 2.
   - $3F bits 0-3 make TR and TH of pad 1 and TR and TH of pad 2 inputs (1) or outputs; bits 4-7 are the levels of the outputs, in the order TR 1, TH 1, TR 2, TH 2. A pin that is an output reads its level, and a TH that is an input reads 1. At power on $3F is $FF.
   - When a TH goes from 0 to 1, $7F keeps the H counter of that moment (0 at power on). Only this edge (FluBBa's SMS VDP Test; at first both edges were taken).
 - The SMS-family compatibility configurations set SP to $DFF0 for game entry, matching the US/European SMS BIOS v1.3 handoff. This is a synthetic startup policy; the Mark III has no BIOS. Japanese BIOS v2.1 follows a different call path and hands off with SP=$DFEB, as derived from its published instructions. Some European games call a subroutine before setting SP; starting with $FFFF would write the return address into mapper register $FFFD (Shadow Dancer, Ace of Aces). See the [version-specific comparison](../../MASTER_SYSTEM_BOOT_RESEARCH.md).
-- PAL: `PAL?` (or `--pal`) makes any of the three machines a PAL one at the next power on: 313 lines of 228 T-states at 3546893 Hz, 50 pictures a second. The screen, the frame flag and the line counter are as in NTSC; lines 193-312 load the line counter. The V counter goes 0-242, then 186-255.
+- PAL: `PAL?` (or `--pal`) makes any of the three machines a PAL one at the next power on: 313 lines of 228 T-states at 3546893 Hz, 50 pictures a second. In the legacy 192-line configuration, the screen, the frame flag and the line counter are as in NTSC; lines 193-312 load the line counter. The V counter goes 0-242, then 186-255.
 
 ## The TMS9918A
 
@@ -82,7 +84,7 @@ From the TI data sheet (1982) and Sean Young's "TMS9918A" (SMS Power). Where the
 
 ## The VDP of the Mark III
 
-From Charles MacDonald's "Sega Master System VDP documentation" (2002) and the SMS Power pages "VDP Registers", "Palette" and "Scanline counter". The chip is the 315-5124 of the Mark III and the first Master System: 192 lines only.
+From Charles MacDonald's "Sega Master System VDP documentation" (2002) and the SMS Power pages "VDP Registers", "Palette" and "Scanline counter". This section describes the existing SMS-compatible 315-5124-style, 192-line configuration. Additional early/late VDP differences and 224/PAL-240 lines are described under "Experimental VDP configurations" below.
 
 - Modes: R0 bit 2 (M4) without R1 bit 4 is mode 4. With R1 bit 4 it is the "invalid text mode" (the table of section 6), drawn as the text mode in fixed colours. Without M4 the old modes are drawn as on the TMS9918A, in fixed colours (the table of the "Palette" page).
 - Colour RAM: 32 colours of 6 bits, written with code 3. 0-15 are the background palette and 16-31 the sprite palette.
@@ -114,7 +116,7 @@ From Charles MacDonald's "Sega Master System VDP documentation" (2002) and the S
   - Collisions count only dots on the screen, including those under the left column blank.
   - Reads of $00-$3F give $FF, though the document calls them open bus.
   - A TR set as an output reads its level.
-- Not done: the colours from CRAM, repeated tiles and scroll of the invalid text mode; the masks of R3, R4 and R6 bits 0-1; 224 and 240 lines; sprite #0 in the dots left by R8; the zoom of the later chips; the BIOS, port $3E and the byte the BIOS leaves at $C000.
+- Missing from the legacy configuration: CRAM colours, repeated tiles and scrolling in invalid text mode, sprite #0 in the dots left by R8, and other special behaviour. R3/R4/R6 masks, late VDP behaviour, 224/PAL-240 lines, memory control and synthetic startup values are implemented in separate internal or compatibility configurations. Executing a BIOS remains unsupported. See [current support](../../COMPATIBILITY.md).
 
 ## The PSG
 
@@ -136,10 +138,12 @@ The SN76489 of the SG-1000 and the SC-3000, and the one in the VDP of the Mark I
 ## Playing
 
 ```
-sigma emu/sega/play.fs [--sg | --sc | --sms | --model compat] [--mapper NAME] [--pal] game.sg
+sigma emu/sega/play.fs [--sg | --sc | --sms | --model NAME] [--mapper NAME] [--pal] FILE
 ```
 
 `emu/sega/play.fs` runs a game in a window with sound. The file is `.sg`, `.sc` or `.sms`, or a `.zip` with exactly one of them. The ending chooses the machine (`.sg` the SG-1000, `.sc` the SC-3000, `.sms` the Mark III / Master System); `--sg`, `--sc` and `--sms` choose it instead. `--pal` makes it a PAL machine (50 pictures a second), for European games that need one, such as Back to the Future Part III. An SG-1000 with the SK-1100 keyboard is the SC-3000 here (`--sc`). `INCLUDE emu/sega/play.fs` without an argument only loads the words: `ALSO SEGA S" game.sms" SEGA-PLAY`.
+
+A raw `.bin` ROM can be loaded by specifying the machine, for example `sigma emu/sega/play.fs --sms --mapper codemasters --pal "game.bin"`. Select the mapper and TV setting for the cartridge. This normal command uses 192 lines; see the [Micro Machines record](../../MASTER_SYSTEM_DEMO_STAGE3.md) for starting internal model 5 with 224-line support.
 
 `--model compat` selects the same configuration as the existing `.sms` or `--sms` path. An explicit choice overrides the file ending, including a `.sg` file inside a ZIP. Combining or repeating `--sg`, `--sc`, `--sms` and `--model` is an error. `--pal` changes only the video timing and may appear before or after the machine option.
 
@@ -154,17 +158,19 @@ The model names `mark3`, `mark3-fm`, `sms-jp`, `sms-export-early` and `sms-expor
 | Enter, F3 | The pause button (the NMI). On the SC-3000 only F3: its RESET key |
 | F4 | The reset button of the Master System, while held (Mark III only) |
 | F2 | Stop and go on |
-| F5 | Power on again. Sega cartridge RAM stays; Codemasters volatile RAM is cleared |
+| F5 | Power on again. Sega cartridge RAM stays; Codemasters and SG expansion volatile RAM is cleared |
 | F9 | Save the state of the machine to the file of the slot (game.state, game.state1 - game.state9 beside the game) |
 | F12 | Load the state from the file of the slot: the game goes on from where F9 was pressed |
 | F10 | The next slot of the state (0-9; after 9 comes 0) |
 | F11 | The slot before (before 0 comes 9) |
 | Esc, the close button | Quit |
 
+On Windows, F10 needs the Sigma fix included in the tested 0.15.6 version.
+
 - Gamepads: the first is pad 1 (with the keys), the second pad 2. On a pad of the standard layout, button 1 is the lower or the left button (south, west), button 2 the right or the upper one (east, north), and start is the pause button. On other pads button 1 is button 0 or 3, button 2 is 1 or 2, and start 9 or 11. The stick, the cross and the hat all give the directions; both sides at once count as neither.
 - Speed: the sound sets it, as in the ZX Spectrum player of ForthSigma. A picture is 59736 T-states of 3579545 Hz (16688 us, 59.92 a second), with about 801 samples of 48 kHz; in PAL 71364 T-states of 3546893 Hz (20120 us, 49.70 a second), about 966 samples. After each picture the player waits while the stream holds more than 2400 samples (50 ms), at most 34 ms. Without a sound device it keeps to the clock. A slow computer shows at least every third picture.
 - Sega cartridge RAM goes to game.sav every 300 pictures when it has changed, before F5, and at the end.
-- The state (F9, F12; `emu/sega/state.fs`): 10 slots for each game, their files beside the game file. Slot 0 is game.state (`OutRun (World).zip` gives `OutRun (World).state`), slots 1-9 are game.state1 - game.state9. F10 chooses the next slot and F11 the one before: after 9 comes 0, before 0 comes 9. A run always starts at slot 0. F9 writes over the state of the slot. After a change of the slot, and after F9 and F12, the top left of the picture shows `SLOT 3`, `SAVED 3`, `LOADED 3` or `ERROR 3` for 2 seconds (the digit is the slot). That line is drawn on a copy of the picture, so it is not in a state file. It holds the whole machine as it is between two pictures: the Z80 and its times, the RAM, the cartridge RAM, the mapper, the VDP (VRAM, registers, colour RAM, its times and the picture), the PSG, the pads and the ports. Its header gives the machine, NTSC or PAL, and the size and a sum of the cartridge, and F12 takes only a state of the same game on the same machine; the file is read whole before anything changes. The cartridge RAM comes back with the state, so the next game.sav holds the RAM of the state. F9, F10, F11 and F12 also work while stopped (F2). Each one prints a line in the terminal: "state saved, slot 3", "state loaded, slot 3", "slot 3", or why not; the game goes on as it was after an error. A file is written as game.state.new first and then renamed. About 117 KiB; its layout is that of the memory of `sigma` (cells of 8 bytes), so it is for this emulator only. On macOS, F11 may be taken by the system (show the desktop); use fn with it, or turn that off in the keyboard settings.
+- The state (F9, F12; `emu/sega/state.fs`): 10 slots for each game, their files beside the game file. Slot 0 is game.state (`OutRun (World).zip` gives `OutRun (World).state`), slots 1-9 are game.state1 - game.state9. F10 chooses the next slot and F11 the one before: after 9 comes 0, before 0 comes 9. A run always starts at slot 0. F9 writes over the state of the slot. After a change of the slot, and after F9 and F12, the top left of the picture shows `SLOT 3`, `SAVED 3`, `LOADED 3` or `ERROR 3` for 2 seconds (the digit is the slot). That line is drawn on a copy of the picture, so it is not in a state file. It holds the whole machine as it is between two pictures: the Z80 and its times, the RAM, the cartridge RAM, the mapper, the VDP (VRAM, registers, colour RAM, its times and the picture), the PSG, the pads and the ports. Its header gives the machine, NTSC or PAL, and the size and a sum of the cartridge, and F12 takes only a state of the same game on the same machine; the file is read whole before anything changes. The cartridge RAM comes back with the state, so the next game.sav holds the RAM of the state. F9, F10, F11 and F12 also work while stopped (F2). Each one prints a line in the terminal: "state saved, slot 3", "state loaded, slot 3", "slot 3", or why not; the game goes on as it was after an error. A file is first written with .new appended to the selected slot filename and then renamed. Version 8 is 127,638 bytes (about 125 KiB); its layout is that of the memory of `sigma` (cells of 8 bytes), so it is for this emulator only. On macOS, F11 may be taken by the system (show the desktop); use fn with it, or turn that off in the keyboard settings.
 - Colours. TMS9918A: from Table 2-3 of the data sheet, which gives Y, R-Y and B-Y in volts (0.47 for no colour): R = Y + (R-Y - 0.47), B = Y + (B-Y - 0.47), G = (Y - 0.299 R - 0.114 B) / 0.587, each from 0 to 1. Colours 0-15: 000000, 000000, 21C842, 5EDC78, 5455ED, 7D76FC, D4524C, 42ECF5, FC5554, FF7978, D4C154, E6CE80, 21B03B, C95BBA, CCCCCC, FFFFFF. Mark III: each 2 bits of a colour are 0, 85, 170 or 255.
 
 New state files use version 8 and check the model, I/O, VDP, FM, mapper, cartridge RAM capacity and boot policy as well as the existing identifiers. They include the YM2413 state, pending audio integration and compatibility I/O latches. Frozen version 1 through 7 readers accept only configurations available in their respective versions; version 4 retains `DATA-BUS` as its final cell. Versions 1 through 4 cannot be loaded into models 12 through 15; versions 1 through 5 cannot describe MSX; versions 1 through 6 cannot describe the multicart mappers or SMS ROMs larger than 1 MiB. Version 7 added the multicart linked-window cell. Version 8 retains the same body size while identifying the SG expansion layouts; versions 1 through 7 are rejected for those new configurations. A failed load leaves the running machine unchanged. This does not convert `.sav` files.
@@ -183,7 +189,7 @@ Internal held-bus experiments 9/10/11 use the same export-early/export-late/Japa
 
 Use `--model jp-compat`, `jp-fm-compat`, `mark3-compat` or `mark3-fm-compat` for the new models 12 through 15. They require NTSC. For example: `sigma emu/sega/play.fs --model jp-fm-compat game.sms`. The reserved physical-hardware model names remain unavailable.
 
-These models deliberately adopt compatibility behaviour: Japanese I/O-disable polarity follows MAME, the Japanese FM counter advances once per scanline, and Mark III FM uses a digital PSG mute. Their startup, held data bus, relative audio gain and zero-order-hold resampling are approximations. FM-free models keep the existing PSG sampler; FM models use weighted sample windows for both chips. The differences and source evidence are recorded in the [adopted design](../../MASTER_SYSTEM_COMPAT_DESIGN.md). Hardware accuracy and analogue sound equivalence are not established by emulator agreement or a demo's model name.
+These models deliberately adopt compatibility behaviour: Japanese port $3E bit 2 disables the pads when set and enables them when clear, the Japanese FM counter advances once per scanline, and Mark III FM uses a digital PSG mute. Their startup, held data bus, relative audio gain and zero-order-hold resampling are approximations. FM-free models keep the existing PSG sampler; FM models use weighted sample windows for both chips. The differences and source evidence are recorded in the [adopted design](../../MASTER_SYSTEM_COMPAT_DESIGN.md). Hardware accuracy and analogue sound equivalence are not established by emulator agreement or a demo's model name.
 
 ### Ordinary MSX / Zemina cartridges
 
@@ -195,7 +201,7 @@ The explicit multicart mappers are `korean-188` (tested 128 Hap), `korean-msx` (
 
 ### Native YM2413 core
 
-`emu/sega/ym2413.fs` provides a native mono core, tested with 64-bit Sigma 0.15.5. Its `YM-STEP` advances one 72-master-clock model step, not one 48 kHz host sample. Models 13 and 15 connect it to FM ports, mixed player audio and machine state version 8. See the [core results and intentional reference correction](../../MASTER_SYSTEM_FM_CORE.md), and the upstream MIT notice in [LICENSES/emu2413.txt](../../../LICENSES/emu2413.txt). Run `python emu/sega/tests/test_ym2413.py` for the pinned C comparison; the C compiler is needed only for this test.
+`emu/sega/ym2413.fs` provides a native mono core, most recently tested with 64-bit Sigma 0.15.6. Its `YM-STEP` advances one 72-master-clock model step, not one 48 kHz host sample. Models 13 and 15 connect it to FM ports, mixed player audio and machine state version 8. See the [core results and intentional reference correction](../../MASTER_SYSTEM_FM_CORE.md), the [optimisation and PCM/state regression results](../../MASTER_SYSTEM_FM_PERFORMANCE.md), and the upstream MIT notice in [LICENSES/emu2413.txt](../../../LICENSES/emu2413.txt). Run `python emu/sega/tests/test_ym2413.py` for the pinned C comparison; the C compiler is needed only for this test.
 
 ### The SC-3000 keyboard
 
@@ -232,6 +238,14 @@ The RESET key of the SC-3000 is not in the matrix: it is the NMI, F3 here.
 
 ## Tests
 
+The 2026-12-21 documentation pass reran the following tests. See [testing](../../TESTING.md) for conditions and prerequisites for other suites.
+
+| Test | Result |
+|---|---|
+| `test_state.py` | 188 names, 0 missing |
+| `test_cart.py sigma` | 21 checks, 0 wrong |
+| `run-play.fs` | 365 checks, 0 failures |
+
 From the repository root, with `sigma` of ForthSigma 0.15.1 or later:
 
 The following commands use `sigma` from PATH and run generated data-bus and state tests. Run them from PowerShell:
@@ -243,7 +257,11 @@ python emu/sega/tests/test_state_compat.py
 python emu/sega/tests/test_io_state.py
 ```
 
-See the [bus results](../../MASTER_SYSTEM_BUS_RESULT.md) for measured results; these commands do not establish physical bus accuracy.
+See the [bus results](../../MASTER_SYSTEM_BUS_RESULT.md) for measured results; these commands do not establish physical bus accuracy. Current counts, required arguments and additional data are listed in [testing](../../TESTING.md).
+
+### Test tools and historical results
+
+The stage 1–6 results, CPU comparison, game-state continuations and multi-CPU speed measurements below come from their respective implementation stages. This documentation pass reran state coverage, cartridge loading and the player. It did not rerun all historical tests or games on the current version. Later mapper, expansion RAM, FM and VDP results are linked from the corresponding sections above.
 
 - `python3 emu/sega/tests/test_model.py FOLDER` checks the Z80 of the model against SingleStepTests/z80 (MIT License, `ebe1875`; not part of this repository): 269 instructions, 269,000 cases, 0 different.
 - `python3 emu/sega/tests/compare_sega.py SIGMA [programs] [seed] [pictures]` runs programs made at random in the Forth machine and in `sega_model.py`. The model is written apart and works dot by dot. After each picture the script compares every dot, every value IN read, every sound sample, the registers and the T-state, the state of the PSG, and the state of the VDP and the 8255: the address, latch, read-ahead byte, code, status, time of F, line counter and its pending interrupt, the R9 taken, ports $3E and $3F, the kept H counter, the times at which status bits 5 and 6 are due, and the latches and directions of the 8255. At the end it compares the RAM, the VRAM, the VDP registers and the colour RAM.
@@ -259,7 +277,7 @@ See the [bus results](../../MASTER_SYSTEM_BUS_RESULT.md) for measured results; t
 - Speed, i7-8700K without a window, with the sound (`sigma emu/sega/bench/speed.fs [--sg | --sc | --sms] [--pal] FILE`, 600 pictures after 300): Zaxxon 5.0 ms a picture, Sega-Galaga 4.9, Elevator Action 4.9 (SG-1000); Alex Kidd in Miracle World 7.0, Fantasy Zone 7.3, OutRun 7.7, Golden Axe 7.9, Thunder Blade 8.2, Shadow Dancer (PAL) 8.0 (Mark III). A real picture is 16.7 ms (PAL 20.1). The PSG alone takes about 1.9 ms. Ryzen 7 7700 (Windows): Zaxxon 3.8, Sega-Galaga 3.7, Elevator Action 3.6; Alex Kidd 5.5, Fantasy Zone 5.7, OutRun 6.0, Golden Axe 6.3, Thunder Blade 6.1, Shadow Dancer (PAL) 6.2. Apple M5 (macOS): Zaxxon 2.1, Sega-Galaga 2.2, Elevator Action 2.0; Alex Kidd 3.0, Fantasy Zone 3.1, OutRun 3.3, Golden Axe 3.3, Thunder Blade 3.5, Shadow Dancer (PAL) 3.4.
 - `python3 emu/sega/tests/test_cart.py SIGMA` makes game files and ZIP files and checks the loading, the sizes, the header, the endings, the mapper on a loaded game, the RAM at $8000, game.sav, and that a failed load leaves the game before: 21 checks, 0 wrong.
 - `sigma emu/sega/tests/run-play.fs` runs the player with a scripted clock, keyboard, window, gamepads and sound device, without a window: every key of the SC-3000 in a window, and the characters of the signs, some letters and digits and the other keys in a terminal, the pads from the keys and from gamepads of both layouts, the files (.sg, .sc, .sms, ZIP, game.sav at the end), the speed with sound devices a little slow or fast, late or missing, a slow computer and a clock set back, the buttons (pause on each machine, start held, stop, F5, F4), F9 and F12 (a pause and pictures after F9 undone, a load in a new run and while stopped, no state yet, another machine, game, PAL or file, no .new left, game.sav after a state from before the RAM was used), the slots (F10 and F11, around at both ends, a file for each slot, slot 0 in a new run, the line on the picture gone after 2 seconds and PIXELS unchanged by it), the end and the command line (with `--pal`, and options given twice). 365 checks, 0 failures.
-- `python3 emu/sega/tests/test_state.py` checks that every VARIABLE, CREATE and VALUE of the machine files (154) is in `state.fs`: a part of the state, or in its list of what is left out, with the reason.
+- `python3 emu/sega/tests/test_state.py` checks that every VARIABLE, 2VARIABLE, CREATE and VALUE of the machine files is in `state.fs`: a part of the state, or in its list of what is left out, with the reason. The 2026-12-21 run found 188 names, 0 missing.
 - `sigma emu/sega/tests/state-try.fs [--sg | --sc | --sms] [--pal] FILE N M STATE` runs N pictures, saves the state and runs M more; then powers on, runs other pictures, loads the state and runs the same M. It sums all pictures, samples and the parts of the state at the end of both runs, and says "same" or "DIFFERENT" (exit code 1). `FILE load M STATE` loads the state in a new process and gives the sum of its M pictures.
 - `sigma emu/sega/tests/try.fs [--sg | --sc | --sms] [--pal] FILE [pictures [picture.ppm]]` runs a game without a window or sound device, holds button 1 now and then from picture 300, prints the PC, the dots changed and the samples every 250 pictures, and can write the last picture.
 - `sigma emu/sega/tests/press.fs [--sg | --sc | --sms] [--pal] FILE PICTURES OUT.ppm [N:KEY ...]` runs a test program of others and presses its buttons: `N:KEY` holds KEY (u d l r 1 2 of pad 1, p the pause button, R the reset button) for 6 pictures from picture N. It writes the last picture.
