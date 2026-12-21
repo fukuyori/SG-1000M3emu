@@ -1,5 +1,21 @@
 # 段階3：提供試験ROMとCPU経由の表示・保存検証
 
+## 2026-12-21：Micro Machinesの動作確認
+
+所有ROM `roms/MasterSystem/Micro-Machines_SEGA-Master-System_EN/Micro Machines (1993)(Codemasters)/Micro Machines (1993)(Codemasters).bin`（262144 bytes）を、後期VDP（内部モデル5）・Codemastersマッパー・PAL構成で起動した。レモンが「動作した」と確認した。
+
+最初はロクがマッパー番号を1（セガ標準）と誤指定し、紫一色の画面になった。以下のとおり名前からCodemastersの番号2を選んで起動し直した。ROMの変更・コピーは行っていない。
+
+リポジトリのルートからPowerShellで実行する。
+
+```powershell
+sigma emu/sega/play.fs -e 'ALSO SEGA CHOICES-RESET 2 CHOOSE-KIND S" codemasters" MAPPER-NAME CHOOSE-MAPPER TRUE PAL? ! S" roms/MasterSystem/Micro-Machines_SEGA-Master-System_EN/Micro Machines (1993)(Codemasters)/Micro Machines (1993)(Codemasters).bin" LOAD-GAME 5 MODEL-ID ! MACHINE-START PLAY-RUN BYE'
+```
+
+`.bin`は機種の明示指定で読み込める。内部モデル5は通常の`--model`では指定できず、読み込み後に`MODEL-ID`を設定してから`MACHINE-START`する。
+
+既存の診断ROMによる224行の全画素比較・保存復元の検証と今回の動作確認を合わせて、レモンと224行モードの動作確認を終了とした。Micro Machinesの実行中の表示行数は取得していないため、同作で224行を実測したとは扱わない。以下の2026-12-19の記録は、その時点での検証範囲である。
+
 2026-12-19、tque 3223〜3226。[段階3](MASTER_SYSTEM_STAGE3.md)の追加検証。PowerShellからPATHのSigma 0.15.4を使用し、元ZIPを直接読んだ。第三者ROMのコピー・抽出保存・変更・Git登録はせず、`.sav`への書込も行っていない。私的ログ・画像は`.work/mastersystem-stage3/`。
 
 ## RetroRegen SMS Test 0.1.11

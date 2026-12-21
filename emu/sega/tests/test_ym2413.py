@@ -105,6 +105,16 @@ CREATE BEFORE /YM-STATE ALLOT
 -2147483648 31 YM-ARSHIFT -1 = CHECK
 '''
 
+# Independent signed-shift oracle, including shift zero and the cell sign boundary.
+SHIFT_VALUES = [-(1 << 63), -(1 << 31), -32769, -3, -1, 0, 1, 32768,
+                (1 << 31) - 1, (1 << 63) - 1]
+PRELUDE += '\n'.join(f'{value} {shift} YM-ARSHIFT {value >> shift} = CHECK'
+                     for value in SHIFT_VALUES for shift in range(64)) + '\n'
+WIDTH_VALUES = SHIFT_VALUES + [(1 << 16) - 1, 1 << 16, (1 << 32) - 1, 1 << 32]
+PRELUDE += '\n'.join(
+    f'{value} S{bits} {((value + (1 << (bits - 1))) % (1 << bits)) - (1 << (bits - 1))} = CHECK'
+    for value in WIDTH_VALUES for bits in (16, 32)) + '\n'
+
 
 def forth(commands):
     lines = [PRELUDE]
@@ -353,6 +363,8 @@ def main():
                               'sounding_pcm_assertion': True,
                               'c_pointer_free_snapshot': True, 'forth_private_raw_snapshot': True},
             'independent_checks': ['seven fixed-width arithmetic helper assertions',
+                                   '640 signed shifts checked against Python integers',
+                                   '28 signed narrowings checked against Python integers',
                                    'zero final Forth data-stack depth in every run',
                                    'power-on globals', 'power-on silence',
                                    'same-process PCM and state equal after raw restore',

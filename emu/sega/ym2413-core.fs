@@ -68,13 +68,14 @@
  ENDCASE
  test IF 0 slot S.EGOUT + ! THEN ;
 : UPDATE-SLOTS ( -- )
- YM-EG-COUNTER @ 1+ U32 YM-EG-COUNTER !
+ YM-EG-COUNTER @ 1+ U32 DUP YM-EG-COUNTER ! 65535 AND { counter }
+ YM-TEST @ { test } YM-PM-PHASE @ S32 { phase }
  18 0 DO I SLOT { slot } 0 { buddy }
   slot S.TYPE + @ 0= IF slot /SLOT + TO buddy THEN
   slot S.TYPE + @ 1 = IF slot /SLOT - TO buddy THEN
   slot S.REQUEST + @ IF slot COMMIT-SLOT-UPDATE THEN
-  slot buddy YM-EG-COUNTER @ 65535 AND YM-TEST @ 1 AND CALC-ENVELOPE
-  slot YM-PM-PHASE @ S32 YM-TEST @ 4 AND CALC-PHASE
+  slot buddy counter test 1 AND CALC-ENVELOPE
+  slot phase test 4 AND CALC-PHASE
  LOOP ;
 : LOOKUP-EXP-TABLE ( value -- signed16 )
  65535 AND { value } value 255 AND 255 XOR CELLS YM-EXP + @ 1024 +
@@ -88,13 +89,18 @@
 : CALC-SLOT-CAR ( channel fm -- signed16 )
  { ch fm } ch CARRIER { slot }
  slot S.OUT0 + @ slot S.OUT1 + !
- slot S.PGOUT + @ fm S16 1 YM-ARSHIFT 2* + 1023 AND slot SLOT-WAVE@
- slot slot SLOT-AM TO-LINEAR DUP slot S.OUT0 + ! ;
+ \ A silent envelope still advances phase/EG and output history, but needs no lookup.
+ slot S.EGOUT + @ 123 > IF 0 ELSE
+  slot S.PGOUT + @ fm S16 2/ 2* + 1023 AND slot SLOT-WAVE@
+  slot slot SLOT-AM TO-LINEAR THEN DUP slot S.OUT0 + ! ;
 : CALC-SLOT-MOD ( channel -- signed16 )
- MODULATOR { slot } slot SPATCH P.FB + @ { fb }
- fb 0> IF slot S.OUT1 + @ slot S.OUT0 + @ + 9 fb - YM-ARSHIFT S16 ELSE 0 THEN { fm }
+ MODULATOR { slot }
+ slot S.EGOUT + @ 123 > IF 0 ELSE
+  slot SPATCH P.FB + @ { fb }
+  fb 0> IF slot S.OUT1 + @ slot S.OUT0 + @ + 9 fb - YM-ARSHIFT S16 ELSE 0 THEN { fm }
+  slot S.PGOUT + @ fm + 1023 AND slot SLOT-WAVE@ slot slot SLOT-AM TO-LINEAR THEN
  slot S.OUT0 + @ slot S.OUT1 + !
- slot S.PGOUT + @ fm + 1023 AND slot SLOT-WAVE@ slot slot SLOT-AM TO-LINEAR DUP slot S.OUT0 + ! ;
+ DUP slot S.OUT0 + ! ;
 : CALC-SLOT-TOM ( -- signed16 ) 16 SLOT DUP S.PGOUT + @ OVER SLOT-WAVE@ SWAP 0 TO-LINEAR ;
 : CALC-SLOT-SNARE ( -- signed16 )
  15 SLOT { slot } slot S.PGOUT + @ 256 AND IF
@@ -106,7 +112,7 @@
 : CALC-SLOT-HAT ( -- signed16 )
  14 SLOT { slot } YM-SHORT-NOISE @ IF YM-NOISE @ 1 AND IF $2D0 ELSE $234 THEN
  ELSE YM-NOISE @ 1 AND IF $34 ELSE $D0 THEN THEN slot SLOT-WAVE@ slot 0 TO-LINEAR ;
-: MELODY-OUTPUT ( channel -- signed16 ) DUP CALC-SLOT-MOD CALC-SLOT-CAR NEGATE 1 YM-ARSHIFT S16 ;
+: MELODY-OUTPUT ( channel -- signed16 ) DUP CALC-SLOT-MOD CALC-SLOT-CAR NEGATE 2/ S16 ;
 : CHOUT! ( value channel -- ) CELLS YM-CHOUT + ! ;
 : UPDATE-OUTPUT ( -- )
  UPDATE-AMPM UPDATE-SHORT-NOISE UPDATE-SLOTS
@@ -123,5 +129,6 @@
   YM-MASK @ 1024 AND 0= IF CALC-SLOT-CYM 13 CHOUT! THEN THEN
  2 UPDATE-NOISE ;
 : MIX-OUTPUT ( -- signed16 )
- 0 14 0 DO YM-CHOUT I CELLS + @ + S16 LOOP DUP YM-OUTPUT ! ;
+ \ Addition modulo 65536 needs just one final narrowing, not one per channel.
+ 0 14 0 DO YM-CHOUT I CELLS + @ + LOOP S16 DUP YM-OUTPUT ! ;
 : YM-STEP ( -- signed16 ) UPDATE-OUTPUT MIX-OUTPUT ;
