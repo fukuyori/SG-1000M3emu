@@ -2,7 +2,7 @@
 
 2026-12-19、レモンのA承認後、tque3275。実機仕様の未確定事項を解消したとせず、試験可能な互換構成を別の識別で追加する。以下は実装に採用する契約であり、実機測定の結果ではない。
 
-追加照合3336で、Mark IIIのDD7/6についてEnri図はVCC、採用済みEsrael図はGNDという相違を確認した。下のIO7契約は変更せず、Esrael図に合わせた互換方針として維持する。[資料相違の詳細](MASTER_SYSTEM_MARK3_CONTROL_RESEARCH.md#dd76の新しい資料相違)を参照。
+追加照合3336で、Mark IIIのDD7/6についてEnri図はVCC、採用済みEsrael図はGNDという相違を確認した。当時はEsrael図に合わせてDD7/6=0としたが、2026-12-21にMacDonaldのHardware Notes（未接続で1）を加えた3資料の比較で1へ変更した。[資料相違の詳細](MASTER_SYSTEM_MARK3_CONTROL_RESEARCH.md#dd76の新しい資料相違)を参照。
 
 ## 構成と旧モデルの維持
 
@@ -23,7 +23,7 @@
 
 FM1では$F0/$F1書込み、$F2読書込みを完全アドレスで先に判定し、pad無効化と切り離す。レジスター選択は6ビット。$F2低2ビットの0/1/2/3はPSG/FM/消音/両方。bits4..2は0、bits7/6/5はカウンターbits11/7/3。カウンターは12ビット、初期位相0、228Tごとに1加算する**走査線単位の近似**であり、垂直期間の物理C-Syncパルス列は再現しない。フレームごとのリセットや端数切捨てはしない。
 
-Mark III系は$3E/$3F書込みを無視し、pad Aは入力、$DD低4ビットはpad B、bit4/5は1、bit6/7は0とする。DD上位は[回路確認](MASTER_SYSTEM_IO_FACTS.md)を優先し、MAMEの値と異なることを明記する。TH出力切替によるHラッチは生成しない。
+Mark III系は$3E/$3F書込みを無視し、pad Aは入力、$DD低4ビットはpad B、bit4〜7は1とする（bit6/7は2026-12-21に0から1へ変更。根拠は[調査文書の末尾](MASTER_SYSTEM_MARK3_CONTROL_RESEARCH.md)）。DD上位は[回路確認](MASTER_SYSTEM_IO_FACTS.md)を優先し、MAMEの値と異なることを明記する。TH出力切替によるHラッチは生成しない。
 
 FM2はMAMEのFM Unitデコードを互換基準とする。$C0〜$C7にmirror $38を適用し、offset0/1はアドレス／データ、2/3は同じ制御bit0。offset0〜3の読出しはいずれも制御bit0。offset4/5はpadに残す。bit0=1でFM出力、PSG出力をデジタルに消音する。これはアナログ回路の音量比を再現する方式ではなく、MAME自身にも未確認の仮定があることを[比較記録](MASTER_SYSTEM_IO_REFERENCE_MAME.md)へ残す。
 
